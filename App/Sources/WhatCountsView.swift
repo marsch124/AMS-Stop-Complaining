@@ -108,7 +108,8 @@ struct WhatCountsView: View {
         .accessibilityIdentifier("counts-verdict")
         switch (counts, next) {
         case (true, .complain(let go)):
-            Button { dismiss(); go() } label: { Label("I complained", systemImage: "arrow.left.arrow.right") }
+            // Turn it around opens once this page has closed (two sheets at the same moment: the second is dropped).
+            Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { go() } } label: { Label("I complained", systemImage: "arrow.left.arrow.right") }
                 .buttonStyle(MainButtonStyle(colour: Theme.band))
         case (false, .takeBack(let go)):
             Button { dismiss(); go() } label: { Label("Take it back", systemImage: "arrow.uturn.backward") }
@@ -197,7 +198,10 @@ struct OwnRuleSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        var r = rule
+                        // Start from the rule as it is NOW (another device may have changed or removed it meanwhile).
+                        let current = store.data.ownRules.first { $0.id == rule.id }
+                        if current?.isRemoved == true { dismiss(); return }
+                        var r = current ?? rule
                         r.text = text.trimmingCharacters(in: .whitespacesAndNewlines); r.counts = counts
                         store.save(r, in: \.ownRules)
                         dismiss()

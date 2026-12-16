@@ -184,6 +184,7 @@ final class Store: ObservableObject {
     func load() {
         switch readShared() {
         case .read(let shared):
+            sharedFileRead = true
             // Merge, never a blind replace: anything this device changed that is not saved yet stays.
             // After an empty start the shared file's week plan and board win over anything made here meanwhile.
             // After an empty start the shared file's settings (the real start day and wrist) win over a start made here meanwhile.
@@ -550,12 +551,14 @@ final class Store: ObservableObject {
     /// The app leaves the screen: write now instead of in 0.4 s (it may be stopped before then) — only when
     /// something is waiting to be written.
     func flush() {
-        guard savePending else { return }
+        guard savePending || waitingToShare else { return }
         saveWork?.cancel()
         saveNow()
     }
     /// This device has read the real shared file (not only started empty while iCloud was still quiet).
-    var hasReadSharedFile: Bool { sharedLoaded && !startedEmpty }
+    var hasReadSharedFile: Bool { sharedFileRead || (sharedLoaded && (!inCloud || isTestRun)) }
+    /// The shared iCloud file was really read at least once (not only "went on without it").
+    private var sharedFileRead = false
 }
 
 /// Insert or replace by id.

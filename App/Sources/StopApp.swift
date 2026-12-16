@@ -195,8 +195,9 @@ struct RootView: View {
     private func handlePending() {
         guard store.fileState == .ready, !store.needsUpdate else { return }
         guard store.data.settings.started else {
-            // Pressed before the challenge started: nothing to switch yet.
-            if !router.presses.isEmpty { router.clearPresses(); show("Start first — then the band can switch", .gray) }
+            // Pressed before the challenge started: nothing to switch yet. On a device that has not read the real
+            // file yet, the presses wait (the start may still arrive from iCloud).
+            if !router.presses.isEmpty, store.hasReadSharedFile { router.clearPresses(); show("Start first — then the band can switch", .gray) }
             router.pending = nil
             return
         }
