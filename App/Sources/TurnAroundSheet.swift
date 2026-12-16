@@ -19,7 +19,9 @@ struct TurnAroundSheet: View {
     /// Photos taken off or added here: removed from the folder when they end up unused (Save or Cancel).
     @State private var touched: [String] = []
 
-    var body: some View {
+    var body: some View { sheetBody.countsAsSheet() }
+
+    @ViewBuilder private var sheetBody: some View {
         let p = Rules.progress(store.data)
         NavigationStack {
             ScrollView {

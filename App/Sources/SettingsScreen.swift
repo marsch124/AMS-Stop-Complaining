@@ -104,8 +104,11 @@ struct SettingsScreen: View {
             .navigationTitle("Settings")
             .sheet(isPresented: $changeStart) { ChangeStartSheet() }
             .confirmationDialog("Start over from today?", isPresented: $askStartOver, titleVisibility: .visible) {
-                Button("Start over") { store.setSettings { $0.startDay = Day.today } }
-            } message: { Text("The count starts at day 0 today. Every complaint, catch, evening and photo stays in History.") }
+                Button("Start over") {
+                    let wrist = Rules.progress(store.data).wrist
+                    store.setSettings { $0.startDay = Day.today; $0.startWrist = wrist }
+                }
+            } message: { Text("The count starts at day 0 today; longest run and free days count from today too. Every complaint, catch, evening and photo stays in History.") }
         }
     }
 
@@ -138,7 +141,9 @@ struct ChangeStartSheet: View {
     @State private var day = Date()
     @State private var wrist: Wrist = .left
 
-    var body: some View {
+    var body: some View { sheetBody.countsAsSheet() }
+
+    @ViewBuilder private var sheetBody: some View {
         NavigationStack {
             Form {
                 DatePicker("Start day", selection: $day, in: ...Date(), displayedComponents: .date)

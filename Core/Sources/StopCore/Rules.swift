@@ -38,7 +38,10 @@ public enum Rules {
         let complaintDays = Set(data.liveComplaints.map { Day.text($0.at, calendar: calendar) })
         let caughtToday = data.liveCatches.filter { Day.text($0.at, calendar: calendar) == today }.count
         let complainedToday = data.liveComplaints.filter { Day.text($0.at, calendar: calendar) == today }.count
-        let wrist = data.liveComplaints.count % 2 == 0 ? data.settings.startWrist : data.settings.startWrist.other
+        // The band switches once per complaint said since the start day (earlier ones were before this start).
+        let since = data.settings.started ? data.liveComplaints.filter { Day.text($0.at, calendar: calendar) >= data.settings.startDay }.count
+                                          : data.liveComplaints.count
+        let wrist = since % 2 == 0 ? data.settings.startWrist : data.settings.startWrist.other
         guard data.settings.started, let start = Day.date(data.settings.startDay, calendar: calendar),
               let todayDate = Day.date(today, calendar: calendar) else {
             return Progress(count: 0, longest: 0, freeDays: 0, wrist: wrist, caughtToday: caughtToday, complainedToday: complainedToday,
@@ -59,11 +62,31 @@ public enum Rules {
 
     /// The state of one day ("2026-12-16") for the month view.
     public static func state(of day: String, _ data: StopData, now: Date = Date(), calendar: Calendar = .current) -> DayState {
+        state(of: day, in: DayIndex(data, calendar: calendar), now: now, calendar: calendar)
+    }
+
+    /// Which days had a complaint, worked out once — History asks for hundreds of days per look.
+    public struct DayIndex {
+        public let complaintDays: Set<String>
+        public let catchDays: [String: Int]
+        public let startDay: String
+        public let started: Bool
+        public init(_ data: StopData, calendar: Calendar = .current) {
+            complaintDays = Set(data.liveComplaints.map { Day.text($0.at, calendar: calendar) })
+            var c: [String: Int] = [:]
+            for k in data.liveCatches { c[Day.text(k.at, calendar: calendar), default: 0] += 1 }
+            catchDays = c
+            startDay = data.settings.startDay
+            started = data.settings.started
+        }
+    }
+    public static func state(of day: String, in index: DayIndex, now: Date = Date(), calendar: Calendar = .current) -> DayState {
         let today = Day.text(now, calendar: calendar)
-        let complained = data.liveComplaints.contains { Day.text($0.at, calendar: calendar) == day }
-        if day == today { return complained ? .todayRestarted : .today }
         if day > today { return .future }
-        guard data.settings.started, day >= data.settings.startDay else { return complained ? .restarted : .beforeStart }
+        // Days before the start are never "started again" — that run had not begun.
+        guard index.started, day >= index.startDay else { return day == today ? .today : .beforeStart }
+        let complained = index.complaintDays.contains(day)
+        if day == today { return complained ? .todayRestarted : .today }
         return complained ? .restarted : .free
     }
 

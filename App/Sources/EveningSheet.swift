@@ -16,7 +16,9 @@ struct EveningSheet: View {
     @State private var loaded = false
     @AppStorage("sendToParagon") private var sendToParagon = false
 
-    var body: some View {
+    var body: some View { sheetBody.countsAsSheet() }
+
+    @ViewBuilder private var sheetBody: some View {
         let p = Rules.progress(store.data)
         NavigationStack {
             ScrollView {

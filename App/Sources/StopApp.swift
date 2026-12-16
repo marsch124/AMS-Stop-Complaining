@@ -35,7 +35,44 @@ private struct TestLook: ViewModifier {
 final class Router: ObservableObject {
     static let shared = Router()
     @Published var pending: Route?
-    func go(_ r: Route) { pending = r }
+    /// "I complained" / "Caught it in time" presses not saved yet, each with its moment. Kept on this iPhone
+    /// (UserDefaults), so a press is never lost while the data is not ready or the app is stopped.
+    @Published private(set) var presses: [Press] = Router.loadPresses()
+    struct Press: Codable, Equatable { var route: String; var at: Date }
+    private static let key = "waitingPresses"
+
+    func go(_ r: Route) {
+        if r == .complained || r == .caught {
+            presses.append(Press(route: r.rawValue, at: Date.stamp))
+            UserDefaults.standard.set(try? JSONEncoder().encode(presses), forKey: Router.key)
+        }
+        pending = r
+    }
+    /// Hands over the waiting presses and forgets them (called only once they are saved in the store).
+    func takePresses() -> [Press] {
+        let out = presses
+        presses = []
+        UserDefaults.standard.removeObject(forKey: Router.key)
+        return out
+    }
+    private static func loadPresses() -> [Press] {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Press].self, from: $0) } ?? []
+    }
+}
+
+/// How many sheets are open right now, anywhere in the app. A press from outside never closes or covers one:
+/// it is saved, and a short notice says so.
+@MainActor
+enum OpenSheets {
+    static var count = 0
+}
+struct CountsAsSheet: ViewModifier {
+    func body(content: Content) -> some View {
+        content.onAppear { OpenSheets.count += 1 }.onDisappear { OpenSheets.count = max(0, OpenSheets.count - 1) }
+    }
+}
+extension View {
+    func countsAsSheet() -> some View { modifier(CountsAsSheet()) }
 }
 
 /// Three tabs: Today, History, Settings.
@@ -77,9 +114,17 @@ struct RootView: View {
         .sheet(isPresented: $evening) { EveningSheet(day: Day.today) }
         .onChange(of: router.pending) { _, _ in handlePending() }
         .onChange(of: store.fileState) { _, _ in handlePending() }
+        .onChange(of: store.data.settings.started) { _, _ in handlePending() }
         .onAppear { handlePending(); demoSheet() }
         .onOpenURL { url in if let r = Route(url: url) { router.go(r) } }
-        .onChange(of: phase) { _, new in if new == .active { store.load(); Outside.refresh(store) } }
+        .onChange(of: phase) { _, new in
+            if new == .active { store.load(); Outside.refresh(store) }
+            else { store.flush() }
+        }
+        // Midnight with the app open: Today, the ring and the evening card move to the new day.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            store.objectWillChange.send(); Outside.refresh(store)
+        }
         // Every change (also one arriving from another device) renews the Lock Screen, Walk Through's figure and the reminder.
         .onChange(of: store.data) { _, _ in Outside.refresh(store) }
         .task { Outside.refresh(store) }
@@ -104,6 +149,29 @@ struct RootView: View {
         turnAround = c
     }
 
+    /// A press from outside: saved with the moment it was pressed. "Turn it around" opens only when no other
+    /// sheet is open (one being filled in is never closed); otherwise a notice says it is saved.
+    private func savePresses() {
+        let presses = Router.shared.takePresses()
+        guard !presses.isEmpty else { return }
+        var lastComplaint: Complaint?
+        for p in presses {
+            if p.route == Route.complained.rawValue {
+                let c = Complaint(at: p.at); store.save(c, in: \.complaints); lastComplaint = c
+            } else {
+                store.save(Catch(at: p.at), in: \.catches)
+            }
+        }
+        if let c = lastComplaint {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            if OpenSheets.count == 0 { turnAround = c }
+            else { show("Saved — band now on \(Rules.progress(store.data).wrist == .left ? "left" : "right") wrist") }
+        } else {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            show("Caught it — \(Rules.progress(store.data).caughtToday) today")
+        }
+    }
+
     private func caught() {
         store.save(Catch(), in: \.catches)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -118,15 +186,14 @@ struct RootView: View {
 
     /// Acts on a waiting link once the data is ready (never on a file still being looked for).
     private func handlePending() {
-        guard let r = router.pending, store.fileState == .ready, store.data.settings.started else { return }
+        guard store.fileState == .ready, !store.needsUpdate, store.data.settings.started else { return }
+        savePresses()
+        guard let r = router.pending else { return }
         router.pending = nil
-        turnAround = nil; evening = false
         switch r {
-        case .today: tab = "today"
+        case .today, .complained, .caught: tab = "today"
         case .history: tab = "history"
-        case .complained: tab = "today"; complained()
-        case .caught: tab = "today"; caught()
-        case .evening: tab = "today"; evening = true
+        case .evening: tab = "today"; if OpenSheets.count == 0 { evening = true }
         }
     }
 
@@ -172,7 +239,7 @@ struct FirstStartView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("start-wrist")
                 Button {
-                    store.setSettings { $0.startDay = Day.today; $0.startWrist = wrist }
+                    store.setFirstStart { $0.startDay = Day.today; $0.startWrist = wrist }
                     Reminders.ask()
                 } label: { Label("Start today", systemImage: "play.fill") }
                 .buttonStyle(MainButtonStyle(colour: Theme.band))

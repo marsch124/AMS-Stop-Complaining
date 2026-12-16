@@ -11,6 +11,7 @@ import StopCore
 @MainActor
 enum PhotoFiles {
     static var folder: URL?
+    static let keepRemovedFiles = true
 
     static func url(_ file: String) -> URL? { folder?.appendingPathComponent(file) }
 
@@ -34,7 +35,9 @@ enum PhotoFiles {
     /// points at them. Only named files: a photo another device added is never removed because its record has not
     /// arrived here yet.
     static func discard(_ files: [String], _ data: StopData) {
-        guard let folder else { return }
+        // 0.1 keeps every file: removing one at once could take a photo from another device's newer change or
+        // from a safety copy put back later. A removed photo is no longer shown; its file stays in the folder.
+        guard keepRemovedFiles == false, let folder else { return }
         for f in Rules.unusedPhotos(files: files.filter { !$0.isEmpty }, data) {
             NSFileCoordinator().coordinate(writingItemAt: folder.appendingPathComponent(f), options: .forDeleting, error: nil) { u in
                 try? FileManager.default.removeItem(at: u)
@@ -135,7 +138,9 @@ struct PhotoViewer: View {
     @State private var image: UIImage?
     @Environment(\.dismiss) private var dismiss
 
-    var body: some View {
+    var body: some View { sheetBody.countsAsSheet() }
+
+    @ViewBuilder private var sheetBody: some View {
         NavigationStack {
             VStack(spacing: 10) {
                 if let image {

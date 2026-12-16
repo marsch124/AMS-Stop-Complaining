@@ -73,7 +73,8 @@ struct HistoryScreen: View {
             .padding(10)
         }
         let caught = store.data.liveCatches.filter { Day.text($0.at).hasPrefix(monthKey) }.count
-        let restarts = Set(store.data.liveComplaints.map { Day.text($0.at) }.filter { $0.hasPrefix(monthKey) }).count
+        let started = store.data.settings.startDay
+        let restarts = Set(store.data.liveComplaints.map { Day.text($0.at) }.filter { $0.hasPrefix(monthKey) && $0 >= started }).count
         Card {
             VStack(spacing: 0) {
                 row("Most often", Rules.mostOften(month: monthKey, store.data).map { "\($0.kind.title) · \($0.times)" } ?? "Nothing marked", Theme.kind)
@@ -187,7 +188,8 @@ struct MonthGrid: View {
         let first = month
         let count = cal.range(of: .day, in: .month, for: first)?.count ?? 30
         let lead = (cal.component(.weekday, from: first) - cal.firstWeekday + 7) % 7
-        let caughtDays = Set(store.data.liveCatches.map { Day.text($0.at) })
+        let index = Rules.DayIndex(store.data)
+        let caughtDays = Set(index.catchDays.keys)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
             // Three kinds of cell in one grid: each needs ids of its own, or SwiftUI drops the days 1–6 (seen 16 Dec).
             ForEach(Array(0..<7).map { "head\($0)" }, id: \.self) { key in
@@ -198,7 +200,7 @@ struct MonthGrid: View {
                 let n = Int(dayID.dropFirst(3))!
                 let date = cal.date(byAdding: .day, value: n - 1, to: first)!
                 let key = Day.text(date)
-                dayCell(n, state: Rules.state(of: key, store.data), caught: caughtDays.contains(key))
+                dayCell(n, state: Rules.state(of: key, in: index), caught: caughtDays.contains(key))
                     .onTapGesture { if key <= Day.today { open(key) } }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("day-\(key)")
@@ -246,6 +248,7 @@ struct YearView: View {
 
     var body: some View {
         let cal = Calendar.current
+        let index = Rules.DayIndex(store.data)
         let rows = (1...12).compactMap { m -> (Date, Int, Int, Int)? in
             guard let start = cal.date(from: DateComponents(year: year, month: m, day: 1)) else { return nil }
             let key = String(format: "%04d-%02d", year, m)
@@ -253,9 +256,9 @@ struct YearView: View {
             var free = 0, restart = 0
             for d in 0..<n {
                 let k = Day.text(cal.date(byAdding: .day, value: d, to: start)!)
-                switch Rules.state(of: k, store.data) { case .free: free += 1; case .restarted, .todayRestarted: restart += 1; default: break }
+                switch Rules.state(of: k, in: index) { case .free: free += 1; case .restarted, .todayRestarted: restart += 1; default: break }
             }
-            let caught = store.data.liveCatches.filter { Day.text($0.at).hasPrefix(key) }.count
+            let caught = index.catchDays.filter { $0.key.hasPrefix(key) }.values.reduce(0, +)
             return (start, free, restart, caught)
         }
         Card {
@@ -306,7 +309,9 @@ struct DayDetail: View {
     @State private var editEvening = false
     @State private var openPhoto: Rules.PhotoItem?
 
-    var body: some View {
+    var body: some View { sheetBody.countsAsSheet() }
+
+    @ViewBuilder private var sheetBody: some View {
         let cs = Rules.complaints(on: day, store.data)
         let caught = Rules.catches(on: day, store.data).count
         let e = store.data.evening(day)

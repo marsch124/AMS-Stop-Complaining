@@ -38,7 +38,9 @@ enum Outside {
             if SnapshotKeychain.write(snap) { lastWidget = snap; WidgetCenter.shared.reloadAllTimelines() }
         }
         // 2. Walk Through's figure, written into Walk Through's own iCloud folder (once per change, and daily).
-        writeWalkGlance(p, eveningDone: store.data.evening(Day.today).map { !$0.isEmpty } ?? false)
+        if store.fileState == .ready, p.started, !store.data.holdsNothing {
+            writeWalkGlance(p, eveningDone: store.data.evening(Day.today).map { !$0.isEmpty } ?? false)
+        }
         // 3. The evening reminder.
         Reminders.plan(store.data.settings)
     }

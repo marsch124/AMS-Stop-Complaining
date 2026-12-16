@@ -25,6 +25,12 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(Rules.progress(data(complaints: [at("2026-12-08"), at("2026-12-08", 15)]), now: at("2026-12-10"), calendar: cal).wrist, .left)
     }
 
+    func testComplaintsBeforeTheStartNeitherSwitchTheBandNorCountAsRestarts() {
+        let d = data(start: "2026-12-10", wrist: .left, complaints: [at("2026-12-05")])
+        XCTAssertEqual(Rules.progress(d, now: at("2026-12-12"), calendar: cal).wrist, .left)
+        XCTAssertEqual(Rules.state(of: "2026-12-05", d, now: at("2026-12-12"), calendar: cal), .beforeStart)
+    }
+
     func testCatchesNeverChangeTheCount() {
         let p = Rules.progress(data(catches: [at("2026-12-05"), at("2026-12-10"), at("2026-12-10", 14)]), now: at("2026-12-10", 18), calendar: cal)
         XCTAssertEqual(p.count, 9); XCTAssertEqual(p.caughtToday, 2); XCTAssertEqual(p.wrist, .left)

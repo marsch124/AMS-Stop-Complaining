@@ -16,5 +16,9 @@
 		<string>iCloud.com.schabbauer.AMSStopComplaining</string>
 		<string>iCloud.com.schabbauer.AMSWalkThrough</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.schabbauer.AMSStopComplaining</string>
+	</array>
 </dict>
 </plist>

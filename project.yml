@@ -38,6 +38,8 @@ targets:
         com.apple.developer.icloud-container-identifiers: [iCloud.com.schabbauer.AMSStopComplaining, iCloud.com.schabbauer.AMSWalkThrough]
         com.apple.developer.ubiquity-container-identifiers: [iCloud.com.schabbauer.AMSStopComplaining, iCloud.com.schabbauer.AMSWalkThrough]
         com.apple.developer.icloud-services: [CloudDocuments]
+        # The Lock Screen widget reads the figures from this keychain group.
+        keychain-access-groups: [$(AppIdentifierPrefix)com.schabbauer.AMSStopComplaining]
     settings:
       base:
         PRODUCT_NAME: "AMS Stop Complaining"

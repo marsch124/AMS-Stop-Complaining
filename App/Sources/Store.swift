@@ -531,6 +531,17 @@ final class Store: ObservableObject {
     func setSettings(_ change: (inout Settings) -> Void) {
         update { change(&$0.settings); $0.settings.modifiedAt = .stamp }
     }
+    /// The first start on this device. Stamped as the OLDEST possible change, so a real start made on another
+    /// device always wins when its file arrives later (also through an iCloud conflict copy) — a new phone never
+    /// resets the real start day. With no other start anywhere, this one simply holds.
+    func setFirstStart(_ change: (inout Settings) -> Void) {
+        update { change(&$0.settings); $0.settings.modifiedAt = Date(timeIntervalSince1970: 1) }
+    }
+    /// The app leaves the screen: write now instead of in 0.4 s (it may be stopped before then).
+    func flush() {
+        saveWork?.cancel()
+        saveNow()
+    }
 }
 
 /// Insert or replace by id.
