@@ -1,0 +1,137 @@
+import SwiftUI
+import WidgetKit
+import UserNotifications
+import AppIntents
+import StopCore
+
+// Everything the app hands outside itself after a change: the Lock Screen widget's figures, the figure file for
+// Walk Through's Board, and the evening reminder. Nothing here fails silently: problems show in Settings.
+
+@MainActor
+final class OutsideState: ObservableObject {
+    static let shared = OutsideState()
+    @Published var walkLine = "Not checked yet."
+    @Published var walkOK = true
+    @Published var remindersDenied = false
+    /// A problem worth a line on Today (PARAGON did not open, …); nil = none.
+    @Published var problem: String?
+}
+
+@MainActor
+enum Outside {
+    static var problem: String? {
+        get { OutsideState.shared.problem }
+        set { OutsideState.shared.problem = newValue }
+    }
+
+    static let walkContainer = "iCloud.com.schabbauer.AMSWalkThrough"
+    private static var lastWidget: WidgetSnapshot?
+    private static var lastGlance: (figure: String, line: String, done: Bool, day: String)?
+
+    static func refresh(_ store: Store) {
+        PhotoFiles.folder = store.photosURL
+        guard !store.isTestRun else { return }
+        let p = Rules.progress(store.data)
+        // 1. Lock Screen: only when something changed.
+        let snap = WidgetSnapshot(data: store.data, progress: p)
+        if snap != lastWidget {
+            if SnapshotKeychain.write(snap) { lastWidget = snap; WidgetCenter.shared.reloadAllTimelines() }
+        }
+        // 2. Walk Through's figure, written into Walk Through's own iCloud folder (once per change, and daily).
+        writeWalkGlance(p, eveningDone: store.data.evening(Day.today).map { !$0.isEmpty } ?? false)
+        // 3. The evening reminder.
+        Reminders.plan(store.data.settings)
+    }
+
+    private static func writeWalkGlance(_ p: Rules.Progress, eveningDone: Bool) {
+        let key = (figure: p.started ? "\(p.count)" : "-", line: "\(p.longest)", done: eveningDone, day: Day.today)
+        if let l = lastGlance, l == key { return }
+        Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            guard let root = fm.url(forUbiquityContainerIdentifier: walkContainer) else {
+                await MainActor.run {
+                    OutsideState.shared.walkOK = true
+                    OutsideState.shared.walkLine = "Walk Through's iCloud folder is not reachable from here yet, so its Board shows no figure. Opening this app from Walk Through works."
+                }
+                return
+            }
+            let dir = root.appendingPathComponent("Documents/Glance")
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(WalkGlance.fileName)
+            let glance = await WalkGlance(progress: p, eveningDone: eveningDone)
+            var failed: String?
+            var err: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
+                do { try JSONEncoder.app.encode(glance).write(to: u, options: .atomic) } catch { failed = error.localizedDescription }
+            }
+            let problem = failed ?? err?.localizedDescription
+            await MainActor.run {
+                if let problem {
+                    OutsideState.shared.walkOK = false
+                    OutsideState.shared.walkLine = "Could not hand Walk Through today's figure: \(problem)"
+                } else {
+                    lastGlance = key
+                    OutsideState.shared.walkOK = true
+                    OutsideState.shared.walkLine = "Walk Through's Board shows \"\(glance.figure)\" (handed over \(Date().formatted(date: .omitted, time: .shortened)))."
+                }
+            }
+        }
+    }
+}
+
+/// The evening reminder: one a day at the chosen time. A tap opens the evening check.
+@MainActor
+enum Reminders {
+    static let id = "evening-check"
+    private static var planned: String?
+
+    static func ask() {
+        Task {
+            let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+            OutsideState.shared.remindersDenied = !granted
+        }
+    }
+
+    static func plan(_ s: Settings) {
+        let key = "\(s.started)-\(s.eveningOn)-\(s.eveningHour):\(s.eveningMinute)"
+        guard key != planned else { return }
+        planned = key
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        guard s.started, s.eveningOn else { return }
+        Task {
+            let settings = await center.notificationSettings()
+            OutsideState.shared.remindersDenied = settings.authorizationStatus == .denied
+            let c = UNMutableNotificationContent()
+            c.title = "Evening check"
+            c.body = "What went well today?"
+            c.sound = .default
+            c.userInfo = ["link": Route.evening.url.absoluteString]
+            let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: s.eveningHour, minute: s.eveningMinute), repeats: true)
+            try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
+        }
+    }
+}
+
+/// A tap on the reminder opens the evening check.
+final class ReminderTaps: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = ReminderTaps()
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        await MainActor.run { Router.shared.go(.evening) }
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+}
+
+/// Siri and Shortcuts: "I complained in Stop Complaining".
+struct StopShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: ComplainedIntent(), phrases: ["I complained in \(.applicationName)", "Switch my band in \(.applicationName)"],
+                    shortTitle: "I complained", systemImageName: "arrow.left.arrow.right")
+        AppShortcut(intent: CaughtIntent(), phrases: ["Caught it in \(.applicationName)"],
+                    shortTitle: "Caught it in time", systemImageName: "hand.raised.fill")
+        AppShortcut(intent: EveningIntent(), phrases: ["Evening check in \(.applicationName)"],
+                    shortTitle: "Evening check", systemImageName: "moon.stars.fill")
+    }
+}

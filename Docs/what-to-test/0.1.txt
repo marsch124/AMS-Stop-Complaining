@@ -1,0 +1,11 @@
+0.1 (1) — the first version
+
+Try these on your iPhone:
+1. First start: pick the wrist your band starts on, tap "Start today".
+2. Tap "I complained" (purple). The band chip should say the other wrist and the ring "Day 0". Pick what it was, write "I get to …", add a photo, Save.
+3. Tap "I complained" again, then Cancel: the band goes back.
+4. Tap "Caught it in time" (green): "Caught it — 1 today" shows; the count stays.
+5. Open the Evening check: write what went well, add up to 4 photos (library or camera), Save. Try "Also write it in PARAGON".
+6. History: Month (tap a day), Year, Photos (tap a photo).
+7. Lock Screen: touch and hold › Customize › add "I complained" as a button and the "Day of 21" widget. Action Button: iPhone Settings › Action Button › Controls › "I complained".
+8. Settings: evening reminder time, How it works, What's new, version 0.1 (1).

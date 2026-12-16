@@ -1,0 +1,380 @@
+import SwiftUI
+import StopCore
+
+/// History: a month of days (filled = free, ring = started again, green dot = caught it), the year in short,
+/// and every photo. A tap on a day shows everything of that day.
+struct HistoryScreen: View {
+    @EnvironmentObject private var store: Store
+    @Environment(\.colorScheme) private var scheme
+    @State private var view = HistoryScreen.firstView
+    @State private var month = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!
+    @State private var openDay: DayPick?
+    @State private var openPhoto: Rules.PhotoItem?
+
+    /// `-history year|photos` opens on that view (pictures).
+    private static let firstView: String = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-history"), i + 1 < a.count else { return "month" }
+        return a[i + 1]
+    }()
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.gap) {
+                    Picker("Show", selection: $view) {
+                        Text("Month").tag("month")
+                        Text("Year").tag("year")
+                        Text("Photos").tag("photos")
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("history-view")
+                    .padding(.bottom, 4)
+                    switch view {
+                    case "year": YearView(pick: { month = $0; view = "month" })
+                    case "photos": photoGrid
+                    default: monthView
+                    }
+                }
+                .padding(.horizontal, Theme.edge).padding(.bottom, 16)
+            }
+            .background(Theme.page(scheme))
+            .navigationTitle("History")
+            .sheet(item: $openDay) { DayDetail(day: $0.id) }
+            .sheet(item: $openPhoto) { PhotoViewer(item: $0) }
+        }
+    }
+
+    // MARK: Month
+
+    private var monthKey: String { String(Day.text(month).prefix(7)) }
+
+    @ViewBuilder private var monthView: some View {
+        Card {
+            VStack(spacing: 8) {
+                HStack {
+                    Text(month.formatted(.dateTime.month(.wide).year())).font(.headline)
+                    Spacer()
+                    Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 30) }
+                        .accessibilityLabel("Month before").accessibilityIdentifier("month-back")
+                    Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 30) }
+                        .accessibilityLabel("Next month").accessibilityIdentifier("month-next")
+                }
+                .tint(Theme.ink(Theme.band, scheme))
+                MonthGrid(month: month, open: { openDay = DayPick(id: $0) })
+                HStack(spacing: 14) {
+                    legend(AnyView(Circle().fill(Theme.band)), "Free day")
+                    legend(AnyView(Circle().strokeBorder(Theme.band, lineWidth: 2)), "Started again")
+                    legend(AnyView(Circle().fill(Theme.caught).frame(width: 6, height: 6)), "Caught it")
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                Text("Tap a day to see it.").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(10)
+        }
+        let caught = store.data.liveCatches.filter { Day.text($0.at).hasPrefix(monthKey) }.count
+        let restarts = Set(store.data.liveComplaints.map { Day.text($0.at) }.filter { $0.hasPrefix(monthKey) }).count
+        Card {
+            VStack(spacing: 0) {
+                row("Most often", Rules.mostOften(month: monthKey, store.data).map { "\($0.kind.title) · \($0.times)" } ?? "Nothing marked", Theme.kind)
+                Divider().padding(.leading, 12)
+                row("Caught in time", "\(caught)", Theme.caught)
+                Divider().padding(.leading, 12)
+                row("Days started again", "\(restarts)", Theme.band)
+            }
+        }
+        .accessibilityIdentifier("month-figures")
+        journey
+    }
+
+    private func legend(_ mark: AnyView, _ text: String) -> some View {
+        HStack(spacing: 4) { mark.frame(width: 10, height: 10); Text(text) }
+    }
+
+    private func row(_ title: String, _ value: String, _ colour: Color) -> some View {
+        HStack {
+            Text(title).font(.body)
+            Spacer()
+            Text(value).font(.body.weight(.semibold)).foregroundStyle(Theme.ink(colour, scheme))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+    }
+
+    private var journey: some View {
+        let p = Rules.progress(store.data)
+        return Card {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Your journey").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("Stage \(p.stage.rawValue) of 4").font(.footnote).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 4) {
+                    ForEach(Stage.allCases, id: \.rawValue) { s in
+                        Capsule().fill(s.rawValue <= p.stage.rawValue ? Theme.band : Color(.systemFill)).frame(height: 6)
+                    }
+                }
+                HStack {
+                    ForEach(Stage.allCases, id: \.rawValue) { s in
+                        Text(s.title).font(.caption.weight(s == p.stage ? .bold : .regular))
+                            .foregroundStyle(s == p.stage ? Theme.ink(Theme.band, scheme) : .secondary)
+                            .frame(maxWidth: .infinity, alignment: s == .unaware ? .leading : s == .done ? .trailing : .center)
+                    }
+                }
+                Text(p.stage.meaning).font(.footnote).foregroundStyle(.secondary)
+            }
+            .padding(12)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("journey")
+    }
+
+    private func shift(_ n: Int) {
+        if let m = Calendar.current.date(byAdding: .month, value: n, to: month) { month = m }
+    }
+
+    // MARK: Photos
+
+    @ViewBuilder private var photoGrid: some View {
+        let items = Rules.photos(store.data)
+        if items.isEmpty {
+            Card {
+                VStack(spacing: 6) {
+                    Image(systemName: "photo.on.rectangle.angled").font(.largeTitle).foregroundStyle(Theme.photos)
+                    Text("No photos yet").font(.headline)
+                    Text("Add one in the evening check, or to a complaint: what set it off.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .padding(20).frame(maxWidth: .infinity)
+            }
+        } else {
+            let byDay = Dictionary(grouping: items, by: \.day)
+            ForEach(byDay.keys.sorted(by: >), id: \.self) { day in
+                PartHeading(text: dayTitle(day), colour: Theme.photos).padding(.top, 4)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
+                    ForEach(byDay[day] ?? []) { item in
+                        Button { openPhoto = item } label: {
+                            GeometryReader { g in PhotoThumb(file: item.file, size: g.size.width) }
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay(alignment: .bottomLeading) {
+                                    if item.fromComplaint {
+                                        Image(systemName: "arrow.left.arrow.right").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                            .padding(4).background(Theme.band, in: Circle()).padding(4)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("photo-\(item.file)")
+                    }
+                }
+            }
+            Text("A purple mark on a photo: it belongs to a complaint.").font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
+        }
+    }
+}
+
+struct DayPick: Identifiable { let id: String }
+
+/// The days of one month, Monday first. Free days filled purple, started-again days a purple ring,
+/// a green dot under a day with a catch, today with an extra ring.
+struct MonthGrid: View {
+    let month: Date
+    var open: (String) -> Void
+    @EnvironmentObject private var store: Store
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        var cal = Calendar.current; cal.firstWeekday = 2
+        let first = month
+        let count = cal.range(of: .day, in: .month, for: first)?.count ?? 30
+        let lead = (cal.component(.weekday, from: first) - cal.firstWeekday + 7) % 7
+        let caughtDays = Set(store.data.liveCatches.map { Day.text($0.at) })
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
+            // Three kinds of cell in one grid: each needs ids of its own, or SwiftUI drops the days 1–6 (seen 16 Dec).
+            ForEach(Array(0..<7).map { "head\($0)" }, id: \.self) { key in
+                Text(["M", "T", "W", "T", "F", "S", "S"][Int(key.dropFirst(4))!]).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            ForEach(Array(0..<lead).map { "lead\($0)" }, id: \.self) { _ in Color.clear.frame(height: 34) }
+            ForEach(Array(1...count).map { "day\($0)" }, id: \.self) { dayID in
+                let n = Int(dayID.dropFirst(3))!
+                let date = cal.date(byAdding: .day, value: n - 1, to: first)!
+                let key = Day.text(date)
+                dayCell(n, state: Rules.state(of: key, store.data), caught: caughtDays.contains(key))
+                    .onTapGesture { if key <= Day.today { open(key) } }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("day-\(key)")
+            }
+        }
+    }
+
+    @ViewBuilder private func dayCell(_ n: Int, state: Rules.DayState, caught: Bool) -> some View {
+        let filled = state == .free || state == .today
+        let ring = state == .restarted || state == .todayRestarted
+        let today = state == .today || state == .todayRestarted
+        ZStack {
+            if filled { Circle().fill(state == .today ? Theme.band.opacity(0.55) : Theme.band) }
+            if ring { Circle().strokeBorder(Theme.band, lineWidth: 2) }
+            if today { Circle().strokeBorder(Theme.band, lineWidth: 2).padding(-4) }
+            Text("\(n)").font(.subheadline.weight(filled || ring ? .semibold : .regular)).monospacedDigit()
+                .foregroundStyle(filled ? Color.white : ring ? Theme.ink(Theme.band, scheme) : state == .future ? Color.secondary.opacity(0.6) : Color.secondary)
+        }
+        .frame(width: 32, height: 32)
+        .overlay(alignment: .bottom) {
+            if caught { Circle().fill(Theme.caught).frame(width: 6, height: 6).offset(y: 6) }
+        }
+        .frame(height: 38)
+        .accessibilityLabel("\(n), " + label(state) + (caught ? ", caught it" : ""))
+    }
+
+    private func label(_ s: Rules.DayState) -> String {
+        switch s {
+        case .free: "free day"
+        case .restarted: "started again"
+        case .today: "today"
+        case .todayRestarted: "today, started again"
+        case .future: "not yet"
+        case .beforeStart: "before the start"
+        }
+    }
+}
+
+/// The year at a glance: one row per month with its free days, restarts and catches. A tap opens that month.
+struct YearView: View {
+    var pick: (Date) -> Void
+    @EnvironmentObject private var store: Store
+    @Environment(\.colorScheme) private var scheme
+    @State private var year = Calendar.current.component(.year, from: Date())
+
+    var body: some View {
+        let cal = Calendar.current
+        let rows = (1...12).compactMap { m -> (Date, Int, Int, Int)? in
+            guard let start = cal.date(from: DateComponents(year: year, month: m, day: 1)) else { return nil }
+            let key = String(format: "%04d-%02d", year, m)
+            let n = cal.range(of: .day, in: .month, for: start)?.count ?? 30
+            var free = 0, restart = 0
+            for d in 0..<n {
+                let k = Day.text(cal.date(byAdding: .day, value: d, to: start)!)
+                switch Rules.state(of: k, store.data) { case .free: free += 1; case .restarted, .todayRestarted: restart += 1; default: break }
+            }
+            let caught = store.data.liveCatches.filter { Day.text($0.at).hasPrefix(key) }.count
+            return (start, free, restart, caught)
+        }
+        Card {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(String(year)).font(.headline)
+                    Spacer()
+                    Button { year -= 1 } label: { Image(systemName: "chevron.left").frame(width: 36, height: 30) }.accessibilityLabel("Year before")
+                    Button { year += 1 } label: { Image(systemName: "chevron.right").frame(width: 36, height: 30) }.accessibilityLabel("Next year")
+                }
+                .tint(Theme.ink(Theme.band, scheme))
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                ForEach(rows, id: \.0) { r in
+                    Divider().padding(.leading, 12)
+                    Button { pick(r.0) } label: {
+                        HStack(spacing: 8) {
+                            Text(r.0.formatted(.dateTime.month(.abbreviated))).font(.body).frame(width: 44, alignment: .leading)
+                            GeometryReader { g in
+                                Capsule().fill(Color(.systemFill))
+                                    .overlay(alignment: .leading) { Capsule().fill(Theme.band).frame(width: g.size.width * CGFloat(r.1) / 31) }
+                            }
+                            .frame(height: 8)
+                            Text("\(r.1)").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink(Theme.band, scheme)).frame(width: 24, alignment: .trailing)
+                            Label("\(r.2)", systemImage: "arrow.left.arrow.right").font(.footnote).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                            Label("\(r.3)", systemImage: "hand.raised.fill").font(.footnote).foregroundStyle(Theme.ink(Theme.caught, scheme)).frame(width: 46, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(r.0.formatted(.dateTime.month(.wide))): \(r.1) free days, started again \(r.2) times, caught \(r.3)")
+                }
+            }
+        }
+        .accessibilityIdentifier("year-view")
+        Text("Bar = free days in the month. Arrows = days started again. Hand = caught in time. Tap a month to open it.")
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+}
+
+/// Everything of one day: its state, complaints (tap to change), catches, and the evening check with its photos.
+struct DayDetail: View {
+    let day: String
+    @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @State private var editEvening = false
+    @State private var openPhoto: Rules.PhotoItem?
+
+    var body: some View {
+        let cs = Rules.complaints(on: day, store.data)
+        let caught = Rules.catches(on: day, store.data).count
+        let e = store.data.evening(day)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.gap) {
+                    Card {
+                        HStack(spacing: 10) {
+                            IconBadge(symbol: cs.isEmpty ? "checkmark.circle.fill" : "arrow.left.arrow.right", colour: Theme.band, size: 36)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(stateText(Rules.state(of: day, store.data))).font(.headline)
+                                Text("Caught in time: \(caught)").font(.footnote).foregroundStyle(Theme.ink(Theme.caught, scheme))
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                    }
+                    if !cs.isEmpty {
+                        PartHeading(text: "Complaints", colour: Theme.band).padding(.top, 4)
+                        Card {
+                            VStack(spacing: 0) {
+                                ForEach(cs) { c in
+                                    ComplaintRow(complaint: c)
+                                    if c.id != cs.last?.id { Divider().padding(.leading, 50) }
+                                }
+                            }
+                        }
+                    }
+                    PartHeading(text: "Evening check", colour: Theme.evening).padding(.top, 4)
+                    Card {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(e.map { $0.wentWell.isEmpty ? "Nothing written." : $0.wentWell } ?? "Not filled in.")
+                                .font(.body).foregroundStyle(e?.wentWell.isEmpty == false ? .primary : .secondary)
+                            if let e, !e.photos.isEmpty {
+                                HStack(spacing: 6) {
+                                    ForEach(e.photos, id: \.self) { f in
+                                        Button { openPhoto = Rules.PhotoItem(file: f, day: day, fromComplaint: false, caption: e.wentWell) } label: { PhotoThumb(file: f, size: 72) }
+                                            .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            Button { editEvening = true } label: { Label(e == nil ? "Fill in" : "Change", systemImage: "pencil") }
+                                .buttonStyle(TintButtonStyle(colour: Theme.evening))
+                                .accessibilityIdentifier("day-evening-edit")
+                        }
+                        .padding(12)
+                    }
+                }
+                .padding(Theme.edge)
+            }
+            .background(Theme.page(scheme))
+            .navigationTitle(dayTitle(day))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("day-done") } }
+            .sheet(isPresented: $editEvening) { EveningSheet(day: day) }
+            .sheet(item: $openPhoto) { PhotoViewer(item: $0) }
+        }
+        .accessibilityIdentifier("day-detail")
+    }
+
+    private func stateText(_ s: Rules.DayState) -> String {
+        switch s {
+        case .free: "A free day"
+        case .restarted: "Started again"
+        case .today: "Today — so far free"
+        case .todayRestarted: "Today — started again"
+        case .future: "Not yet"
+        case .beforeStart: "Before your start"
+        }
+    }
+}

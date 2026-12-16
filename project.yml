@@ -1,0 +1,130 @@
+# XcodeGen spec — run `xcodegen generate`, then open AMSStopComplaining.xcodeproj (the .xcodeproj is not in git).
+# iPhone app after Will Bowen's "A Complaint Free World". The rules live in Core/ (StopCore, tested with
+# `swift test --package-path Core`), the screens in App/, the Lock Screen widget and buttons in Widgets/.
+# 🚨 Nothing real ever goes in this repository: invented values only.
+name: AMSStopComplaining
+options:
+  bundleIdPrefix: com.schabbauer
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: D24ENP83QQ
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    # The version lives here only; both Info.plists read it from these two (app and widget must match).
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  StopCore:
+    path: Core
+targets:
+  AMSStopComplaining:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+      - path: Shared
+    dependencies:
+      - package: StopCore
+      - target: AMSStopComplainingWidgets
+        embed: true
+    entitlements:
+      path: App/Config/App.entitlements
+      properties:
+        # Its own iCloud folder, and Walk Through's (to hand Walk Through's Board its figure).
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.schabbauer.AMSStopComplaining, iCloud.com.schabbauer.AMSWalkThrough]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.schabbauer.AMSStopComplaining, iCloud.com.schabbauer.AMSWalkThrough]
+        com.apple.developer.icloud-services: [CloudDocuments]
+    settings:
+      base:
+        PRODUCT_NAME: "AMS Stop Complaining"
+        PRODUCT_MODULE_NAME: AMSStopComplaining
+        EXECUTABLE_NAME: AMSStopComplaining
+        # The owner's app identity in App Store Connect — never change it.
+        PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSStopComplaining
+        # iPhone only.
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_FILE: App/Config/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: App/Config/Info.plist
+      properties:
+        CFBundleDisplayName: Stop Complaining
+        CFBundleName: AMS Stop Complaining
+        CFBundleDevelopmentRegion: en
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleIconName: AppIcon
+        LSApplicationCategoryType: public.app-category.lifestyle
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: Stop Complaining uses the camera only when you tap "Take photo", to add a photo to a day or a complaint.
+        NSUbiquitousContainers:
+          iCloud.com.schabbauer.AMSStopComplaining:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: AMS Stop Complaining
+            NSUbiquitousContainerSupportedFolderLevels: Any
+        # Walk Through and Shortcuts open the app here: amsstop://today | complained | caught | evening | history
+        CFBundleURLTypes:
+          - CFBundleURLName: com.schabbauer.AMSStopComplaining
+            CFBundleURLSchemes: [amsstop]
+            CFBundleTypeRole: Viewer
+        LSApplicationQueriesSchemes: [amspara, amswalk]
+        UIApplicationSupportsIndirectInputEvents: true
+        UILaunchScreen:
+          UIColorName: ""
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  AMSStopComplainingWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes: [Info.plist, Widgets.entitlements]
+      - path: Shared
+    dependencies:
+      - package: StopCore
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Stop Complaining
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widgets/Widgets.entitlements
+      properties:
+        # Reads the app's few figures from the app's own keychain group (no App Group registration needed).
+        keychain-access-groups: [$(AppIdentifierPrefix)com.schabbauer.AMSStopComplaining]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSStopComplaining.Widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Widgets/Info.plist
+        SKIP_INSTALL: YES
+  AMSStopComplainingUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: AMSStopComplaining
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSStopComplainingUITests
+        TEST_TARGET_NAME: AMSStopComplaining
+schemes:
+  AMSStopComplaining:
+    build:
+      targets:
+        AMSStopComplaining: all
+    test:
+      targets:
+        - AMSStopComplainingUITests
