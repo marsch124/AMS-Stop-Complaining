@@ -32,6 +32,8 @@ public extension StopData {
             Catch(id: "k_demo\(i)", at: day(x.0, x.1), now: t)
         }
         d.evenings = [e1, e2, e3]
+        d.ownRules = [OwnRule(text: "Moaning about the weather counts.", counts: true, now: now.addingTimeInterval(-86400 * 14)),
+                      OwnRule(text: "Saying a train is late, to plan around it, does not count.", counts: false, now: now.addingTimeInterval(-86400 * 13))]
         return d
     }
 }

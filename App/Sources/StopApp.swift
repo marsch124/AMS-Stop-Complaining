@@ -48,28 +48,28 @@ final class Router: ObservableObject {
         }
         pending = r
     }
-    /// Hands over the waiting presses and forgets them (called only once they are saved in the store).
-    func takePresses() -> [Press] {
-        let out = presses
+    /// Forgets the waiting presses — only after they are written to the data file (or the challenge is not started).
+    func clearPresses() {
         presses = []
         UserDefaults.standard.removeObject(forKey: Router.key)
-        return out
     }
     private static func loadPresses() -> [Press] {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Press].self, from: $0) } ?? []
     }
 }
 
-/// How many sheets are open right now, anywhere in the app. A press from outside never closes or covers one:
-/// it is saved, and a short notice says so.
+/// Whether any sheet, dialog or full-screen page is open, asked of the windows themselves (cannot drift).
+/// A press from outside never closes or covers one: it is saved, and a short notice says so.
 @MainActor
 enum OpenSheets {
-    static var count = 0
-}
-struct CountsAsSheet: ViewModifier {
-    func body(content: Content) -> some View {
-        content.onAppear { OpenSheets.count += 1 }.onDisappear { OpenSheets.count = max(0, OpenSheets.count - 1) }
+    static var any: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .contains { $0.rootViewController?.presentedViewController != nil }
     }
+}
+/// Marks a view as a sheet (kept as a label in the code; the check above needs nothing from it).
+struct CountsAsSheet: ViewModifier {
+    func body(content: Content) -> some View { content }
 }
 extension View {
     func countsAsSheet() -> some View { modifier(CountsAsSheet()) }
@@ -84,6 +84,8 @@ struct RootView: View {
     @State private var turnAround: Complaint?
     @State private var evening = false
     @State private var toast: String?
+    @State private var toastColour = Theme.caught
+    @State private var demoCounts = false
 
     /// `-tab history|settings` opens on that tab (pictures and screen tests).
     private static let firstTab: String = {
@@ -104,7 +106,7 @@ struct RootView: View {
             if let toast {
                 Text(toast).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Theme.caught, in: Capsule())
+                    .background(toastColour, in: Capsule())
                     .padding(.top, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .accessibilityIdentifier("toast")
@@ -112,6 +114,7 @@ struct RootView: View {
         }
         .sheet(item: $turnAround) { c in TurnAroundSheet(complaint: c) }
         .sheet(isPresented: $evening) { EveningSheet(day: Day.today) }
+        .sheet(isPresented: $demoCounts) { WhatCountsView(next: .complain(complained)) }
         .onChange(of: router.pending) { _, _ in handlePending() }
         .onChange(of: store.fileState) { _, _ in handlePending() }
         .onChange(of: store.data.settings.started) { _, _ in handlePending() }
@@ -152,7 +155,7 @@ struct RootView: View {
     /// A press from outside: saved with the moment it was pressed. "Turn it around" opens only when no other
     /// sheet is open (one being filled in is never closed); otherwise a notice says it is saved.
     private func savePresses() {
-        let presses = Router.shared.takePresses()
+        let presses = Router.shared.presses
         guard !presses.isEmpty else { return }
         var lastComplaint: Complaint?
         for p in presses {
@@ -162,10 +165,12 @@ struct RootView: View {
                 store.save(Catch(at: p.at), in: \.catches)
             }
         }
+        store.flush()                 // on this iPhone at once, then the presses may go
+        Router.shared.clearPresses()
         if let c = lastComplaint {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            if OpenSheets.count == 0 { turnAround = c }
-            else { show("Saved — band now on \(Rules.progress(store.data).wrist == .left ? "left" : "right") wrist") }
+            if !OpenSheets.any { turnAround = c }
+            else { show("Saved — band now on \(Rules.progress(store.data).wrist == .left ? "left" : "right") wrist", Theme.band) }
         } else {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             show("Caught it — \(Rules.progress(store.data).caughtToday) today")
@@ -179,21 +184,34 @@ struct RootView: View {
         show("Caught it — \(n) today")
     }
 
-    private func show(_ text: String) {
+    /// A short notice at the top. Green only for "caught it"; purple for the band; grey for anything else.
+    private func show(_ text: String, _ colour: Color = Theme.caught) {
+        toastColour = colour
         withAnimation { toast = text }
         Task { try? await Task.sleep(nanoseconds: 2_000_000_000); withAnimation { if toast == text { toast = nil } } }
     }
 
     /// Acts on a waiting link once the data is ready (never on a file still being looked for).
     private func handlePending() {
-        guard store.fileState == .ready, !store.needsUpdate, store.data.settings.started else { return }
+        guard store.fileState == .ready, !store.needsUpdate else { return }
+        guard store.data.settings.started else {
+            // Pressed before the challenge started: nothing to switch yet.
+            if !router.presses.isEmpty { router.clearPresses(); show("Start first — then the band can switch", .gray) }
+            router.pending = nil
+            return
+        }
         savePresses()
         guard let r = router.pending else { return }
         router.pending = nil
+        // An open page is never pulled away from under the person.
+        if OpenSheets.any {
+            if r == .evening { show("Close this page to open the evening check", .gray) }
+            return
+        }
         switch r {
         case .today, .complained, .caught: tab = "today"
         case .history: tab = "history"
-        case .evening: tab = "today"; if OpenSheets.count == 0 { evening = true }
+        case .evening: tab = "today"; evening = true
         }
     }
 
@@ -202,6 +220,7 @@ struct RootView: View {
         let a = ProcessInfo.processInfo.arguments
         guard Store.isDemo, let i = a.firstIndex(of: "-sheet"), i + 1 < a.count else { return }
         if a[i + 1] == "evening" { evening = true }
+        if a[i + 1] == "counts" { demoCounts = true }
         if a[i + 1] == "turn" {
             var c = Complaint(kind: Kind.complaint.rawValue, better: "finish the report tonight, so tomorrow is free.")
             c.id = "c_picture"
@@ -239,7 +258,7 @@ struct FirstStartView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("start-wrist")
                 Button {
-                    store.setFirstStart { $0.startDay = Day.today; $0.startWrist = wrist }
+                    store.setFirstStart(day: Day.today, wrist: wrist)
                     Reminders.ask()
                 } label: { Label("Start today", systemImage: "play.fill") }
                 .buttonStyle(MainButtonStyle(colour: Theme.band))

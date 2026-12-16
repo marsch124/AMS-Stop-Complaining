@@ -50,3 +50,17 @@ final class StoreSafetyTests: XCTestCase {
         XCTAssertEqual(Rules.unusedPhotos(files: ["a.jpg", "b.jpg", "c.jpg", "d.jpg"], d), ["d.jpg"])
     }
 }
+
+final class StartMergeTests: XCTestCase {
+    func testANewPhoneNeverReplacesTheRealStart() {
+        let real = Settings(startDay: "2026-12-01", startWrist: .right, startAt: Date(timeIntervalSince1970: 100), startChosen: false)
+        var phone = Settings(startDay: "2026-12-16", startWrist: .left, startAt: Date(timeIntervalSince1970: 900), startChosen: false)
+        phone.eveningHour = 20; phone.modifiedAt = Date(timeIntervalSince1970: 950)   // and a reminder change on the new phone
+        for m in [Settings.merged(real, phone), Settings.merged(phone, real)] {
+            XCTAssertEqual(m.startDay, "2026-12-01"); XCTAssertEqual(m.startWrist, .right)
+            XCTAssertEqual(m.eveningHour, 20, "the reminder change travels on its own")
+        }
+        let chosen = Settings(startDay: "2026-12-10", startWrist: .left, startAt: Date(timeIntervalSince1970: 50), startChosen: true)
+        XCTAssertEqual(Settings.merged(real, chosen).startDay, "2026-12-10", "a start chosen on purpose beats a first start")
+    }
+}

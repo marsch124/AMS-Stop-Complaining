@@ -123,6 +123,26 @@ public struct Evening: Record {
     public var isEmpty: Bool { wentWell.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty }
 }
 
+/// One of his own additions to "what counts as a complaint" — e.g. "Moaning about the weather counts."
+public struct OwnRule: Record {
+    public static let kindName = "OwnRule"
+    public var id: String
+    public var meta: Meta
+    public var text: String
+    /// true: this counts as a complaint (switch the band). false: this does not count.
+    public var counts: Bool
+    public init(id: String = newID("r"), text: String = "", counts: Bool = true, now: Date = .stamp) {
+        self.id = id; meta = Meta(now: now); self.text = text; self.counts = counts
+    }
+    enum CodingKeys: String, CodingKey { case id, meta, text, counts }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        meta = try c.get(.meta, Meta(now: Date(timeIntervalSince1970: 0)))
+        text = try c.get(.text, ""); counts = try c.get(.counts, true)
+    }
+}
+
 public enum Wrist: String, Codable, Sendable {
     case left, right
     public var other: Wrist { self == .left ? .right : .left }
@@ -138,19 +158,42 @@ public struct Settings: Codable, Equatable {
     public var eveningOn: Bool
     public var eveningHour: Int
     public var eveningMinute: Int
+    /// When the reminder part (eveningOn, hour, minute) last changed.
     public var modifiedAt: Date
+    /// When the start (day + wrist) was set, and whether it was CHOSEN (Change start / Start over / a restore)
+    /// or only the first-start screen. Two first starts: the EARLIEST is the real one (a new phone comes later).
+    /// A chosen start beats a first start; two chosen ones: the newest wins.
+    public var startAt: Date
+    public var startChosen: Bool
     public init(startDay: String = "", startWrist: Wrist = .left, eveningOn: Bool = true, eveningHour: Int = 21, eveningMinute: Int = 0,
-                modifiedAt: Date = Date(timeIntervalSince1970: 0)) {
+                modifiedAt: Date = Date(timeIntervalSince1970: 0), startAt: Date = Date(timeIntervalSince1970: 0), startChosen: Bool = false) {
         self.startDay = startDay; self.startWrist = startWrist; self.eveningOn = eveningOn
         self.eveningHour = eveningHour; self.eveningMinute = eveningMinute; self.modifiedAt = modifiedAt
+        self.startAt = startAt; self.startChosen = startChosen
     }
-    enum CodingKeys: String, CodingKey { case startDay, startWrist, eveningOn, eveningHour, eveningMinute, modifiedAt }
+    enum CodingKeys: String, CodingKey { case startDay, startWrist, eveningOn, eveningHour, eveningMinute, modifiedAt, startAt, startChosen }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         startDay = try c.get(.startDay, ""); startWrist = try c.get(.startWrist, .left)
         eveningOn = try c.get(.eveningOn, true)
         eveningHour = min(23, max(0, try c.get(.eveningHour, 21))); eveningMinute = min(59, max(0, try c.get(.eveningMinute, 0)))
         modifiedAt = try c.get(.modifiedAt, Date(timeIntervalSince1970: 0))
+        startAt = try c.get(.startAt, Date(timeIntervalSince1970: 0)); startChosen = try c.get(.startChosen, false)
+    }
+
+    /// The two parts merge on their own: the start by the rule above, the reminder by the newest change.
+    public static func merged(_ a: Settings, _ b: Settings) -> Settings {
+        var out = a
+        if b.modifiedAt > a.modifiedAt { out.eveningOn = b.eveningOn; out.eveningHour = b.eveningHour; out.eveningMinute = b.eveningMinute; out.modifiedAt = b.modifiedAt }
+        if Settings.startWins(b, over: a) { out.startDay = b.startDay; out.startWrist = b.startWrist; out.startAt = b.startAt; out.startChosen = b.startChosen }
+        return out
+    }
+    static func startWins(_ b: Settings, over a: Settings) -> Bool {
+        if !b.started { return false }
+        if !a.started { return true }
+        if b.startChosen != a.startChosen { return b.startChosen }
+        if b.startChosen { return b.startAt > a.startAt || (b.startAt == a.startAt && b.startDay > a.startDay) }
+        return b.startAt < a.startAt || (b.startAt == a.startAt && b.startDay < a.startDay)
     }
     public var started: Bool { Day.date(startDay) != nil }
 }
@@ -163,18 +206,20 @@ public struct StopData: Codable, Equatable {
     public var complaints: [Complaint]
     public var catches: [Catch]
     public var evenings: [Evening]
+    public var ownRules: [OwnRule]
     public var settings: Settings
     /// Records this version could not read, kept exactly as they were in the file and written back untouched.
     public var unreadableComplaints: [JSONValue]
     public var unreadableCatches: [JSONValue]
     public var unreadableEvenings: [JSONValue]
+    public var unreadableOwnRules: [JSONValue]
 
-    public init(complaints: [Complaint] = [], catches: [Catch] = [], evenings: [Evening] = [], settings: Settings = Settings()) {
+    public init(complaints: [Complaint] = [], catches: [Catch] = [], evenings: [Evening] = [], ownRules: [OwnRule] = [], settings: Settings = Settings()) {
         format = StopData.currentFormat
-        self.complaints = complaints; self.catches = catches; self.evenings = evenings; self.settings = settings
-        unreadableComplaints = []; unreadableCatches = []; unreadableEvenings = []
+        self.complaints = complaints; self.catches = catches; self.evenings = evenings; self.ownRules = ownRules; self.settings = settings
+        unreadableComplaints = []; unreadableCatches = []; unreadableEvenings = []; unreadableOwnRules = []
     }
-    enum CodingKeys: String, CodingKey { case format, complaints, catches, evenings, settings }
+    enum CodingKeys: String, CodingKey { case format, complaints, catches, evenings, ownRules, settings }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         format = try c.get(.format, 1)
@@ -184,6 +229,8 @@ public struct StopData: Codable, Equatable {
         complaints = a.items; unreadableComplaints = a.unreadable
         catches = b.items; unreadableCatches = b.unreadable
         evenings = e.items; unreadableEvenings = e.unreadable
+        let r: (items: [OwnRule], unreadable: [JSONValue]) = try c.lossy(.ownRules)
+        ownRules = r.items; unreadableOwnRules = r.unreadable
         settings = try c.get(.settings, Settings())
     }
     public func encode(to e: Encoder) throws {
@@ -195,6 +242,8 @@ public struct StopData: Codable, Equatable {
         for x in catches { try b.encode(x) }; for x in unreadableCatches { try b.encode(x) }
         var v = c.nestedUnkeyedContainer(forKey: .evenings)
         for x in evenings { try v.encode(x) }; for x in unreadableEvenings { try v.encode(x) }
+        var r = c.nestedUnkeyedContainer(forKey: .ownRules)
+        for x in ownRules { try r.encode(x) }; for x in unreadableOwnRules { try r.encode(x) }
         try c.encode(settings, forKey: .settings)
     }
 
@@ -204,6 +253,8 @@ public struct StopData: Codable, Equatable {
     public var liveComplaints: [Complaint] { complaints.filter { !$0.isRemoved }.sorted { $0.at < $1.at } }
     public var liveCatches: [Catch] { catches.filter { !$0.isRemoved }.sorted { $0.at < $1.at } }
     public var liveEvenings: [Evening] { evenings.filter { !$0.isRemoved && !$0.isEmpty } }
+    /// His own rules, oldest first.
+    public var liveOwnRules: [OwnRule] { ownRules.filter { !$0.isRemoved }.sorted { $0.meta.createdAt < $1.meta.createdAt } }
     public func evening(_ day: String) -> Evening? { evenings.first { $0.id == day && !$0.isRemoved } }
 
     /// Two copies of the file become one: newest change per record wins; the newest settings win.
@@ -213,10 +264,12 @@ public struct StopData: Codable, Equatable {
         out.complaints = mergeRecords(a.complaints, b.complaints)
         out.catches = mergeRecords(a.catches, b.catches)
         out.evenings = mergeRecords(a.evenings, b.evenings)
-        if b.settings.modifiedAt > a.settings.modifiedAt { out.settings = b.settings }
+        out.ownRules = mergeRecords(a.ownRules, b.ownRules)
+        out.settings = Settings.merged(a.settings, b.settings)
         out.unreadableComplaints = keepOnce(a.unreadableComplaints + b.unreadableComplaints)
         out.unreadableCatches = keepOnce(a.unreadableCatches + b.unreadableCatches)
         out.unreadableEvenings = keepOnce(a.unreadableEvenings + b.unreadableEvenings)
+        out.unreadableOwnRules = keepOnce(a.unreadableOwnRules + b.unreadableOwnRules)
         return out
     }
     private static func keepOnce(_ list: [JSONValue]) -> [JSONValue] {

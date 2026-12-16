@@ -10,6 +10,7 @@ struct TodayScreen: View {
     @EnvironmentObject private var store: Store
     @ObservedObject private var outside = OutsideState.shared
     @Environment(\.colorScheme) private var scheme
+    @State private var whatCounts = false
 
     var body: some View {
         let p = Rules.progress(store.data)
@@ -34,6 +35,9 @@ struct TodayScreen: View {
                         Button(action: caught) { Label("Caught it in time", systemImage: "hand.raised.fill") }
                             .buttonStyle(TintButtonStyle(colour: Theme.caught))
                             .accessibilityIdentifier("caught-button")
+                        Button { whatCounts = true } label: { Label("What counts as a complaint?", systemImage: "quote.bubble") }
+                            .font(.subheadline.weight(.semibold)).tint(Theme.band)
+                            .accessibilityIdentifier("what-counts")
                         eveningCard
                         todayList
                     }
@@ -42,6 +46,7 @@ struct TodayScreen: View {
             }
             .background(Theme.page(scheme))
             .navigationTitle("Today")
+            .sheet(isPresented: $whatCounts) { WhatCountsView(next: .complain(complained)) }
         }
     }
 

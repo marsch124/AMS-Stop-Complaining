@@ -28,3 +28,18 @@ final class LinksTests: XCTestCase {
         XCTAssertTrue(json.contains("\"tile\" : \"complaints\""))
     }
 }
+
+final class WhatCountsTests: XCTestCase {
+    func testTheCheckNeedsThreeYesesAndOneNoEndsIt() {
+        XCTAssertNil(WhatCounts.verdict([true, true]))
+        XCTAssertEqual(WhatCounts.verdict([true, true, true]), true)
+        XCTAssertEqual(WhatCounts.verdict([true, false]), false)
+    }
+    func testOwnRulesTravelAndMerge() throws {
+        var a = StopData(); a.ownRules = [OwnRule(id: "r1", text: "Weather counts", now: Date(timeIntervalSince1970: 10))]
+        var b = a; b.ownRules[0].text = "Weather moaning counts"; b.ownRules[0].meta.modifiedAt = Date(timeIntervalSince1970: 20)
+        XCTAssertEqual(StopData.merged(a, b).liveOwnRules.map(\.text), ["Weather moaning counts"])
+        let back = try JSONDecoder.app.decode(StopData.self, from: JSONEncoder.app.encode(b))
+        XCTAssertEqual(back.liveOwnRules.first?.counts, true)
+    }
+}

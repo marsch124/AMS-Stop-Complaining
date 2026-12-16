@@ -8,4 +8,5 @@ Try these on your iPhone:
 5. Open the Evening check: write what went well, add up to 4 photos (library or camera), Save. Try "Also write it in PARAGON".
 6. History: Month (tap a day), Year, Photos (tap a photo).
 7. Lock Screen: touch and hold › Customize › add "I complained" as a button and the "Day of 21" widget. Action Button: iPhone Settings › Action Button › Controls › "I complained".
-8. Settings: evening reminder time, How it works, What's new, version 0.1 (1).
+8. "What counts as a complaint?" under Caught it in time: answer the three questions; add a rule of your own, change it, remove it.
+9. Settings: evening reminder time, How it works, What's new, version 0.1 (1).

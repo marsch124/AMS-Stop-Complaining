@@ -18,6 +18,7 @@ struct TurnAroundSheet: View {
     @State private var loaded = false
     /// Photos taken off or added here: removed from the folder when they end up unused (Save or Cancel).
     @State private var touched: [String] = []
+    @State private var whatCounts = false
 
     var body: some View { sheetBody.countsAsSheet() }
 
@@ -34,6 +35,9 @@ struct TurnAroundSheet: View {
                     if let k = Kind(rawValue: kind) {
                         Text(k.meaning).font(.footnote).foregroundStyle(.secondary)
                     }
+                    Button { whatCounts = true } label: { Label("Not sure it counts? Check it", systemImage: "quote.bubble") }
+                        .font(.subheadline).tint(Theme.band)
+                        .accessibilityIdentifier("turn-what-counts")
                     PartHeading(text: "Say it again, better", colour: Theme.band).padding(.top, 4)
                     HStack(spacing: Theme.gap) {
                         starter("I get to …", "I get to ")
@@ -70,6 +74,7 @@ struct TurnAroundSheet: View {
                 .padding(Theme.edge)
             }
             .background(Theme.page(scheme))
+            .sheet(isPresented: $whatCounts) { WhatCountsView(next: isNew ? .takeBack(cancel) : .none) }
             .navigationTitle("Turn it around")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

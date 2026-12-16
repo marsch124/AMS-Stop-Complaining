@@ -22,7 +22,7 @@ struct GuideView: View {
         .background(Theme.page(scheme))
         .navigationTitle("How it works")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $big) { GuideViewer(part: $0) }
+        .sheet(item: $big) { GuideViewer(part: $0).countsAsSheet() }
     }
 }
 

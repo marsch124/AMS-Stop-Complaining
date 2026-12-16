@@ -187,10 +187,7 @@ final class Store: ObservableObject {
             // Merge, never a blind replace: anything this device changed that is not saved yet stays.
             // After an empty start the shared file's week plan and board win over anything made here meanwhile.
             // After an empty start the shared file's settings (the real start day and wrist) win over a start made here meanwhile.
-            if startedEmpty {
-                if shared.settings.modifiedAt.timeIntervalSince1970 > 0 { data.settings = shared.settings }
-                startedEmpty = false
-            }
+            startedEmpty = false     // the settings merge itself keeps the real start (Settings.merged)
             data = StopData.merged(data, shared)
             lastSynced = Date()
             let first = !sharedLoaded
@@ -349,7 +346,9 @@ final class Store: ObservableObject {
         }
     }
 
+    private var savePending = false
     func scheduleSave() {
+        savePending = true
         saveWork?.cancel()
         saveWork = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 400_000_000)
@@ -361,6 +360,7 @@ final class Store: ObservableObject {
     /// Writes this device's own copy (always), then the shared file: merged with what is there, and never over a
     /// file that exists but could not be read.
     func saveNow() {
+        savePending = false
         writeLocal()
         guard sharedLoaded else { waitingToShare = true; refreshCloudState(); return }
         // A file that holds nothing is never written: it could only ever replace something.
@@ -528,20 +528,34 @@ final class Store: ObservableObject {
             d[keyPath: path][i].meta.deletedAt = now; d[keyPath: path][i].meta.modifiedAt = now
         }
     }
-    func setSettings(_ change: (inout Settings) -> Void) {
-        update { change(&$0.settings); $0.settings.modifiedAt = .stamp }
-    }
     /// The first start on this device. Stamped as the OLDEST possible change, so a real start made on another
     /// device always wins when its file arrives later (also through an iCloud conflict copy) — a new phone never
     /// resets the real start day. With no other start anywhere, this one simply holds.
-    func setFirstStart(_ change: (inout Settings) -> Void) {
-        update { change(&$0.settings); $0.settings.modifiedAt = Date(timeIntervalSince1970: 1) }
+    func setFirstStart(day: String, wrist: Wrist) {
+        update { $0.settings.startDay = day; $0.settings.startWrist = wrist; $0.settings.startAt = .stamp; $0.settings.startChosen = false }
     }
-    /// The app leaves the screen: write now instead of in 0.4 s (it may be stopped before then).
+    /// A start chosen on purpose (Change start day, Start over): beats every first start, the newest one wins.
+    func chooseStart(day: String, wrist: Wrist) {
+        update { $0.settings.startDay = day; $0.settings.startWrist = wrist; $0.settings.startAt = .stamp; $0.settings.startChosen = true }
+    }
+    /// The reminder part of the settings (the start is never touched here).
+    func setReminder(_ change: (inout Settings) -> Void) {
+        update { s in
+            let start = (s.settings.startDay, s.settings.startWrist, s.settings.startAt, s.settings.startChosen)
+            change(&s.settings)
+            (s.settings.startDay, s.settings.startWrist, s.settings.startAt, s.settings.startChosen) = start
+            s.settings.modifiedAt = .stamp
+        }
+    }
+    /// The app leaves the screen: write now instead of in 0.4 s (it may be stopped before then) — only when
+    /// something is waiting to be written.
     func flush() {
+        guard savePending else { return }
         saveWork?.cancel()
         saveNow()
     }
+    /// This device has read the real shared file (not only started empty while iCloud was still quiet).
+    var hasReadSharedFile: Bool { sharedLoaded && !startedEmpty }
 }
 
 /// Insert or replace by id.

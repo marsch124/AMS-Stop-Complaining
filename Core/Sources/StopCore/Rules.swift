@@ -169,3 +169,27 @@ public enum Stage: Int, CaseIterable, Sendable {
         }
     }
 }
+
+/// What counts as a complaint — the book's idea in plain words, and the three-question check.
+public enum WhatCounts {
+    public static let meaning = "A complaint is talking out loud about what is wrong, without asking for a change."
+    public static let lines: [(symbol: String, text: String, counts: Bool)] = [
+        ("exclamationmark.bubble.fill", "Grumbling about a person, a thing or a situation — counts.", true),
+        ("person.2.fill", "Gossip: talking about someone who is not there — counts.", true),
+        ("hand.thumbsdown.fill", "Criticism and sarcasm — count.", true),
+        ("checkmark.bubble.fill", "A plain fact (\"the train is late\") — does not count.", false),
+        ("questionmark.bubble.fill", "A request to someone who can change it — does not count.", false),
+        ("brain.head.profile", "A thought you keep to yourself — does not count.", false),
+    ]
+    /// The check, in order. A "no" at any step means: it does not count.
+    public static let questions = [
+        "Did you say it out loud (or write it to someone)?",
+        "Was it about what is wrong — not a plain fact?",
+        "Was there no request to someone who can change it?",
+    ]
+    /// The verdict after the answers so far: nil while still asking.
+    public static func verdict(_ answers: [Bool]) -> Bool? {
+        if answers.contains(false) { return false }
+        return answers.count >= questions.count ? true : nil
+    }
+}

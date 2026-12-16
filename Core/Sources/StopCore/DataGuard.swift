@@ -6,15 +6,15 @@ import Foundation
 public extension StopData {
     /// How many of every kind, for proving a copy or a file.
     struct Counts: Equatable {
-        public var complaints = 0, catches = 0, evenings = 0, unreadable = 0
+        public var complaints = 0, catches = 0, evenings = 0, ownRules = 0, unreadable = 0
     }
     var counts: Counts {
-        Counts(complaints: complaints.count, catches: catches.count, evenings: evenings.count,
-               unreadable: unreadableComplaints.count + unreadableCatches.count + unreadableEvenings.count)
+        Counts(complaints: complaints.count, catches: catches.count, evenings: evenings.count, ownRules: ownRules.count,
+               unreadable: unreadableComplaints.count + unreadableCatches.count + unreadableEvenings.count + unreadableOwnRules.count)
     }
     /// True when there is no record of any kind and the settings were never set.
     /// A file that holds nothing is never written: it could only ever replace something.
-    var holdsNothing: Bool { counts == Counts() && settings.modifiedAt.timeIntervalSince1970 == 0 }
+    var holdsNothing: Bool { counts == Counts() && settings.modifiedAt.timeIntervalSince1970 == 0 && !settings.started }
     /// No record of any kind (removed ones count: they are what carries a removal to the other devices).
     var isEmpty: Bool { counts == Counts() }
 }
@@ -44,11 +44,12 @@ public enum DataGuard {
             }
             out[keyPath: path] = list
         }
-        go(\.complaints); go(\.catches); go(\.evenings)
+        go(\.complaints); go(\.catches); go(\.evenings); go(\.ownRules)
         out.settings.modifiedAt = now
+        if out.settings.started { out.settings.startAt = now; out.settings.startChosen = true }
         let both = StopData.merged(current, copy)
         out.unreadableComplaints = both.unreadableComplaints; out.unreadableCatches = both.unreadableCatches
-        out.unreadableEvenings = both.unreadableEvenings
+        out.unreadableEvenings = both.unreadableEvenings; out.unreadableOwnRules = both.unreadableOwnRules
         out.format = max(copy.format, current.format)
         return Restored(data: out, removed: removed, broughtBack: back)
     }

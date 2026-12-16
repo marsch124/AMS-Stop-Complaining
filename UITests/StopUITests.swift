@@ -33,6 +33,24 @@ final class StopUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Asked for help"].waitForExistence(timeout: 5))
     }
 
+    /// What counts: the check gives a verdict; an own rule is added and shows.
+    func testWhatCountsCheckAndOwnRule() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 10))
+        app.buttons["start-button"].tap()
+        XCTAssertTrue(app.buttons["what-counts"].waitForExistence(timeout: 5))
+        app.buttons["what-counts"].tap()
+        XCTAssertTrue(app.buttons["counts-yes"].waitForExistence(timeout: 5))
+        app.buttons["counts-yes"].tap(); app.buttons["counts-no"].tap()
+        XCTAssertTrue(app.staticTexts["It does not count."].waitForExistence(timeout: 3))
+        app.buttons["own-rule-add"].tap()
+        let field = app.textFields["own-rule-text"].exists ? app.textFields["own-rule-text"] : app.textViews["own-rule-text"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText("Moaning about the weather")
+        app.buttons["own-rule-save"].tap()
+        XCTAssertTrue(app.staticTexts["Moaning about the weather"].waitForExistence(timeout: 5))
+    }
+
     /// Cancel right after "I complained" takes it back: the band stays where it was.
     func testCancelTakesTheComplaintBack() {
         let app = launch()

@@ -7,6 +7,7 @@ struct SettingsScreen: View {
     @ObservedObject private var outside = OutsideState.shared
     @Environment(\.colorScheme) private var scheme
     @AppStorage("sendToParagon") private var sendToParagon = false
+    @State private var whatCounts = false
     @State private var changeStart = false
     @State private var askStartOver = false
     @State private var copyNote = ""
@@ -25,7 +26,7 @@ struct SettingsScreen: View {
                         .accessibilityIdentifier("settings-start-over")
                 }
                 Section {
-                    Toggle(isOn: Binding(get: { s.eveningOn }, set: { on in store.setSettings { $0.eveningOn = on }; if on { Reminders.ask() } })) {
+                    Toggle(isOn: Binding(get: { s.eveningOn }, set: { on in store.setReminder { $0.eveningOn = on }; if on { Reminders.ask() } })) {
                         label("moon.stars.fill", Theme.evening, "Remind me in the evening")
                     }
                     .tint(Theme.evening)
@@ -33,7 +34,7 @@ struct SettingsScreen: View {
                     if s.eveningOn {
                         DatePicker(selection: Binding(get: { eveningTime(s) }, set: { t in
                             let c = Calendar.current.dateComponents([.hour, .minute], from: t)
-                            store.setSettings { $0.eveningHour = c.hour ?? 21; $0.eveningMinute = c.minute ?? 0 }
+                            store.setReminder { $0.eveningHour = c.hour ?? 21; $0.eveningMinute = c.minute ?? 0 }
                         }), displayedComponents: .hourAndMinute) {
                             label("clock.fill", Theme.evening, "At")
                         }
@@ -92,6 +93,8 @@ struct SettingsScreen: View {
                 } header: { Text("Your data") } footer: { Text("Everything is in iCloud Drive (folder AMS Stop Complaining), photos too. A safety copy is made every day; 60 are kept.") }
 
                 Section("About") {
+                    Button { whatCounts = true } label: { label("quote.bubble.fill", Theme.band, "What counts as a complaint") }
+                        .accessibilityIdentifier("settings-what-counts")
                     NavigationLink { GuideView() } label: { label("questionmark.circle.fill", Theme.history, "How it works") }
                         .accessibilityIdentifier("settings-guide")
                     NavigationLink { WhatsNewView() } label: { label("sparkles", Theme.kind, "What's new") }
@@ -103,10 +106,12 @@ struct SettingsScreen: View {
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $changeStart) { ChangeStartSheet() }
+            .sheet(isPresented: $whatCounts) { WhatCountsView() }
             .confirmationDialog("Start over from today?", isPresented: $askStartOver, titleVisibility: .visible) {
                 Button("Start over") {
-                    let wrist = Rules.progress(store.data).wrist
-                    store.setSettings { $0.startDay = Day.today; $0.startWrist = wrist }
+                    // The band stays where it is now; today's complaints count again from the new start, so step back over them.
+                    let p = Rules.progress(store.data)
+                    store.chooseStart(day: Day.today, wrist: p.complainedToday % 2 == 0 ? p.wrist : p.wrist.other)
                 }
             } message: { Text("The count starts at day 0 today; longest run and free days count from today too. Every complaint, catch, evening and photo stays in History.") }
         }
@@ -159,7 +164,7 @@ struct ChangeStartSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        store.setSettings { $0.startDay = Day.text(day); $0.startWrist = wrist }
+                        store.chooseStart(day: Day.text(day), wrist: wrist)
                         dismiss()
                     }
                     .fontWeight(.semibold)

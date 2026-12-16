@@ -19,7 +19,7 @@ struct StopWidgets: WidgetBundle {
 struct ComplainedControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.schabbauer.AMSStopComplaining.complained") {
-            ControlWidgetButton(action: ComplainedIntent()) {
+            ControlWidgetButton(action: OpenURLIntent(URL(string: "amsstop://complained")!)) {
                 Label("I complained", systemImage: "arrow.left.arrow.right")
             }
             .tint(band)
@@ -33,7 +33,7 @@ struct ComplainedControl: ControlWidget {
 struct CaughtControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.schabbauer.AMSStopComplaining.caught") {
-            ControlWidgetButton(action: CaughtIntent()) {
+            ControlWidgetButton(action: OpenURLIntent(URL(string: "amsstop://caught")!)) {
                 Label("Caught it in time", systemImage: "hand.raised.fill")
             }
             .tint(caughtGreen)

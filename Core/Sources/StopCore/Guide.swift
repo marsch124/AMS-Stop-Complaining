@@ -59,6 +59,8 @@ public enum Guide {
         Sign(id: "restart", symbol: "circle", hex: "AF52DE", name: "Purple ring around a day", meaning: "History: started again that day."),
         Sign(id: "dot", symbol: "circle.fill", hex: "34C759", name: "Green dot under a day", meaning: "History: you caught one that day."),
         Sign(id: "today", symbol: "circle.dashed", hex: "AF52DE", name: "Extra ring, pale fill", meaning: "History: today, not over yet."),
+        Sign(id: "counts", symbol: "quote.bubble.fill", hex: "AF52DE", name: "Purple speech bubble", meaning: "What counts as a complaint."),
+        Sign(id: "nocount", symbol: "equal", hex: "8E8E93", name: "Grey, \"Doesn't count\"", meaning: "Doesn't count: not a complaint, the band stays."),
         Sign(id: "evening", symbol: "moon.stars.fill", hex: "5856D6", name: "Moon with stars, indigo", meaning: "The evening check."),
         Sign(id: "evdone", symbol: "checkmark.circle.fill", hex: "5856D6", name: "Indigo tick", meaning: "Today's evening check is filled in."),
         Sign(id: "photo", symbol: "photo.fill", hex: "007AFF", name: "Blue photo", meaning: "Photos: added, chosen or taken."),
@@ -83,6 +85,13 @@ public enum Guide {
             Line("Say it again, better: \"I get to …\" or a request.", number: 2),
             Line("Add a photo of what set it off, if you like.", number: 3),
             Line("Cancel means a mis-tap: the band goes back."),
+        ]),
+        part("counts", "What counts?", "quote.bubble.fill", "AF52DE", picture: "guide-counts",
+             circles: [Circle(1, x: 0.92, y: 0.21), Circle(2, x: 0.92, y: 0.73), Circle(3, x: 0.92, y: 0.89)], [
+            Line("A complaint: out loud, about what is wrong, no request. Gossip, criticism and sarcasm count.", number: 1),
+            Line("Not sure? Answer three questions and get a clear yes or no.", number: 2),
+            Line("Add your own rules: what counts for you, and what doesn't.", number: 3),
+            Line("Opens from Today, from Turn it around and from Settings."),
         ]),
         part("evening", "Evening check", "moon.stars.fill", "5856D6", picture: "guide-evening",
              circles: [Circle(1, x: 0.92, y: 0.27), Circle(2, x: 0.92, y: 0.417), Circle(3, x: 0.62, y: 0.547)], [
