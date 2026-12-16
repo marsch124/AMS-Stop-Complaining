@@ -5,8 +5,8 @@ Apple makes an EMPTY en-US note for each new build by itself, so the text is wri
 on that note (a POST is refused with 409). Usage: what_to_test.py <build> <text file>"""
 import json, subprocess, sys, time, os
 ASC = os.environ["ASC_PY"]   # the path of the App Store Connect helper script; kept outside this repository
-# The App Store Connect id of AMS Walk Through (the app was created there on 8 Dec 2026).
-APP_ID = "TODO"
+# The App Store Connect id of AMS Stop Complaining (created 16 Dec 2026).
+APP_ID = "6848299664"
 APP = APP_ID
 if APP_ID == "TODO": sys.exit("what_to_test.py: set APP_ID at the top of this file first")
 def asc(*a):
