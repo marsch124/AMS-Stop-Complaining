@@ -4,7 +4,7 @@ import Foundation
 
 public extension StopData {
     /// 16 days in: complaints on the 2nd and 8th day, catches here and there, a few evenings with photos.
-    /// Today is day 7 of 21, the band is on the left wrist, the longest run is 7 days (this one).
+    /// Seven free days lie behind (the count is 7, the longest run too): Today says "Day 8". The band is on the left wrist.
     /// `photos` names photo files the app has written for the demo (evening photos first, then one complaint photo).
     static func sample(now: Date = Date(), photos: [String] = [], calendar: Calendar = .current) -> StopData {
         let today = calendar.startOfDay(for: now)
@@ -17,8 +17,12 @@ public extension StopData {
         var d = StopData()
         d.settings = Settings(startDay: Day.text(day(15, 0), calendar: calendar), startWrist: .right, eveningOn: true,
                               eveningHour: 21, eveningMinute: 0, modifiedAt: t)
+        let first = photo()
         let e1 = Evening(day: Day.text(day(1, 0), calendar: calendar), wentWell: "Walked to the harbour with a friend instead of moaning about the rain.",
-                         photos: [photo(), photo()].filter { !$0.isEmpty }, now: t)
+                         photos: [first, photo()].filter { !$0.isEmpty }, now: t)
+        // Today's evening check is filled in (0.3: Today's card shows its photo small and a big tick).
+        let e0 = Evening(day: Day.text(today, calendar: calendar), wentWell: "Kept calm in the long queue at the bakery.",
+                         photos: [first].filter { !$0.isEmpty }, now: t)
         let e2 = Evening(day: Day.text(day(3, 0), calendar: calendar), wentWell: "Asked for help with the report instead of grumbling.",
                          photos: [photo()].filter { !$0.isEmpty }, now: t)
         let e3 = Evening(day: Day.text(day(5, 0), calendar: calendar), wentWell: "Caught myself twice in the queue.", now: t)
@@ -31,7 +35,7 @@ public extension StopData {
         d.catches = [(13, 10), (12, 14), (10, 8), (9, 19), (6, 11), (4, 16), (2, 9), (0, 8), (0, 11), (0, 13)].enumerated().map { i, x in
             Catch(id: "k_demo\(i)", at: day(x.0, x.1), now: t)
         }
-        d.evenings = [e1, e2, e3]
+        d.evenings = [e0, e1, e2, e3]
         d.ownRules = [OwnRule(text: "Moaning about the weather counts.", counts: true, now: now.addingTimeInterval(-86400 * 14)),
                       OwnRule(text: "Saying a train is late, to plan around it, does not count.", counts: false, now: now.addingTimeInterval(-86400 * 13))]
         return d

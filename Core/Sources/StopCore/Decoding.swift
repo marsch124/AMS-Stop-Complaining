@@ -159,3 +159,33 @@ public enum Day {
         return self.text(out, calendar: calendar)
     }
 }
+
+/// When a day of the count ends. Until 0.2.1 that was midnight; since 0.3 it is 7 pm (his ask, 25 Dec 2026):
+/// from 7 pm on, everything said belongs to the NEXT day, so a clean day is a free day already at the evening check.
+/// Moments before `since` keep their midnight end — nothing in the past moves to another day.
+/// The evening check itself stays with the calendar day: at 8 pm it is still about the day that just ended.
+public enum DayClock {
+    public static let endHour = 19
+    /// 25 Dec 2026, 00:00 Central European Time — the day the 7 pm rule came.
+    public static let since = Date(timeIntervalSince1970: 1_798_153_200)
+
+    /// The day of the count a moment belongs to: "2026-12-26" for 25 Dec, 19:30.
+    public static func day(of date: Date, calendar: Calendar = .current) -> String {
+        guard date >= since, calendar.component(.hour, from: date) >= endHour,
+              let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) else {
+            return Day.text(date, calendar: calendar)
+        }
+        return Day.text(next, calendar: calendar)
+    }
+    /// The day of the count that runs now.
+    public static func today(_ now: Date = Date(), calendar: Calendar = .current) -> String { day(of: now, calendar: calendar) }
+    /// The moment the running day of the count ends: the next 7 pm.
+    public static func nextChange(after now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let start = calendar.startOfDay(for: now)
+        for add in 0...2 {
+            if let d = calendar.date(byAdding: .day, value: add, to: start),
+               let end = calendar.date(bySettingHour: endHour, minute: 0, second: 0, of: d), end > now, end >= since { return end }
+        }
+        return now.addingTimeInterval(86_400)
+    }
+}

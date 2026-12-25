@@ -15,15 +15,19 @@ final class LinksTests: XCTestCase {
         let url = try XCTUnwrap(ParagonLink.url(wentWell: "Asked\nfor help", progress: p))
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
         XCTAssertEqual(url.scheme, "amspara"); XCTAssertEqual(url.host, "capture")
-        XCTAssertEqual(items.first { $0.name == "text" }?.value, "Stop Complaining — day 7 of 21: Asked for help")
+        XCTAssertEqual(items.first { $0.name == "text" }?.value, "Stop Complaining — day 8 of 21: Asked for help")
         XCTAssertEqual(items.first { $0.name == "target" }?.value, "today")
         XCTAssertEqual(items.first { $0.name == "note" }?.value, "1")
     }
 
     func testWalkThroughFigure() throws {
         let p = Rules.Progress(count: 7, longest: 1, freeDays: 9, wrist: .left, caughtToday: 0, complainedToday: 0, stage: .unaware, started: true)
-        let g = WalkGlance(progress: p, eveningDone: true)
-        XCTAssertEqual(g.figure, "7 of 21"); XCTAssertEqual(g.line, "Longest run 1 day"); XCTAssertTrue(g.doneToday)
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Stockholm")!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 20))!
+        let g = WalkGlance(progress: p, eveningDone: true, now: now, calendar: cal)
+        // The figure stays the finished days (Tracking ticks that many days before `day`); the line names the running day.
+        XCTAssertEqual(g.figure, "7 of 21"); XCTAssertEqual(g.line, "Day 8 · longest run 1 day"); XCTAssertTrue(g.doneToday)
+        XCTAssertEqual(g.day, "2026-12-28", "the calendar date, also after 7 pm")
         let json = try XCTUnwrap(String(data: JSONEncoder.app.encode(g), encoding: .utf8))
         XCTAssertTrue(json.contains("\"tile\" : \"complaints\""))
     }

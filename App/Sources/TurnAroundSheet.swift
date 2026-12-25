@@ -102,10 +102,10 @@ struct TurnAroundSheet: View {
     private func banner(_ p: Rules.Progress) -> some View {
         Card {
             HStack(spacing: 10) {
-                IconBadge(symbol: "arrow.left.arrow.right", colour: Theme.band, size: 36)
+                IconBadge(symbol: Theme.complaintSymbol, colour: Theme.band, size: 36)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Band now on \(p.wrist.title)").font(.headline)
-                    Text("Day 0 · your longest run stays \(days(p.longest))").font(.footnote).foregroundStyle(.secondary)
+                    Text("Day \(p.day) · your longest run stays \(days(p.longest))").font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }

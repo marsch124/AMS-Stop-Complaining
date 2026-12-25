@@ -30,7 +30,7 @@ public enum Route: String, CaseIterable, Sendable {
 public enum ParagonLink {
     public static func diaryText(wentWell: String, progress: Rules.Progress) -> String {
         let line = wentWell.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
-        let head = "Stop Complaining — day \(progress.count) of \(Rules.goal)"
+        let head = "Stop Complaining — " + (progress.eveningDay > Rules.goal ? "\(Rules.goal) days done" : progress.eveningDay < 0 ? "before day 1" : "day \(progress.eveningDay) of \(Rules.goal)")
         return line.isEmpty ? head : "\(head): \(line)"
     }
     public static func url(wentWell: String, progress: Rules.Progress) -> URL? {
@@ -43,7 +43,11 @@ public enum ParagonLink {
 }
 
 /// The figure for Walk Through's Board, written to `Documents/Glance/complaints.json` in Walk Through's iCloud
-/// container. Same contract as Walk Through's `GlanceFile` (tile, figure, line, bar, doneToday, updated).
+/// container. Same contract as Walk Through's `GlanceFile` (tile, figure, line, bar, doneToday, updated, day).
+/// Tracking reads the same file: it ticks the N days before `day`, N = the number the figure starts with. So the
+/// figure stays "N of 21" with N = finished free days in a row before today's DATE (`countByDate`) — never the
+/// day you are on, and after 7 pm not yet the day that just ended (Tracking would tick one day too far back);
+/// 0 when today's date had a complaint.
 public struct WalkGlance: Codable, Equatable {
     public static let tile = "complaints"
     public static let fileName = "complaints.json"
@@ -54,14 +58,20 @@ public struct WalkGlance: Codable, Equatable {
     /// The evening check of today is done: a Walk Through step with this tile ticks itself.
     public var doneToday: Bool
     public var updated: Date
+    /// The calendar date the figures are for ("2026-12-25"). Walk Through 0.6 and Tracking 2.7.1 read it.
+    public var day: String
 
-    public init(progress: Rules.Progress, eveningDone: Bool, now: Date = .stamp) {
+    // Figure, bar and line all go by the calendar date in `day` (after 19:00 that is the day that just ended),
+    // so the tile never says "20 of 21" beside "21 days done".
+    public init(progress: Rules.Progress, eveningDone: Bool, now: Date = .stamp, calendar: Calendar = .current) {
         tile = WalkGlance.tile
-        figure = progress.started ? "\(progress.count) of \(Rules.goal)" : "Not started"
-        line = progress.started ? "Longest run \(progress.longest) " + (progress.longest == 1 ? "day" : "days") : "Open to start"
-        bar = progress.ring
+        figure = progress.started ? "\(progress.countByDate) of \(Rules.goal)" : "Not started"
+        let longest = "longest run \(progress.longest) " + (progress.longest == 1 ? "day" : "days")
+        line = !progress.started ? "Open to start" : progress.eveningDay > Rules.goal ? "\(Rules.goal) days done · \(longest)" : progress.eveningDay > 0 ? "Day \(progress.eveningDay) · \(longest)" : progress.eveningDay < 0 ? "Day 1 begins at 19:00 · \(longest)" : "Started again · \(longest)"
+        bar = min(1, Double(progress.countByDate) / Double(Rules.goal))
         doneToday = eveningDone
         updated = now
+        day = Day.text(now, calendar: calendar)
     }
 }
 
@@ -76,7 +86,7 @@ public struct WidgetSnapshot: Codable, Equatable {
     public var wrist: Wrist
     public init(data: StopData, progress: Rules.Progress, calendar: Calendar = .current) {
         started = progress.started; startDay = data.settings.startDay
-        lastComplaintDay = data.liveComplaints.last.map { Day.text($0.at, calendar: calendar) } ?? ""
+        lastComplaintDay = data.liveComplaints.last.map { DayClock.day(of: $0.at, calendar: calendar) } ?? ""
         longest = progress.longest; wrist = progress.wrist
     }
     public init(started: Bool, startDay: String, lastComplaintDay: String, longest: Int, wrist: Wrist) {
@@ -85,9 +95,10 @@ public struct WidgetSnapshot: Codable, Equatable {
 
     /// The count on a given moment: the free days since the later of the start day and the day after the last
     /// complaint, up to yesterday. A complaint today = 0. Same answer as `Rules.progress` (tested).
+    /// "Today" is the day of the count (`DayClock`: it ends at 7 pm), as everywhere.
     public func count(at now: Date, calendar: Calendar = .current) -> Int {
-        guard started, let start = Day.date(startDay, calendar: calendar) else { return 0 }
-        let today = calendar.startOfDay(for: now)
+        guard started, let start = Day.date(startDay, calendar: calendar),
+              let today = Day.date(DayClock.day(of: now, calendar: calendar), calendar: calendar) else { return 0 }
         var from = start
         if let last = Day.date(lastComplaintDay, calendar: calendar) {
             if last >= today { return 0 }
@@ -96,4 +107,12 @@ public struct WidgetSnapshot: Codable, Equatable {
         return max(0, calendar.dateComponents([.day], from: from, to: today).day ?? 0)
     }
     public func longest(at now: Date, calendar: Calendar = .current) -> Int { max(longest, count(at: now, calendar: calendar)) }
+    /// The day you are on ("Day 3"): the count + 1; 0 after a complaint today or before the start day.
+    /// Same answer as `Rules.progress(...).day` (tested).
+    public func day(at now: Date, calendar: Calendar = .current) -> Int {
+        guard started, let start = Day.date(startDay, calendar: calendar),
+              let today = Day.date(DayClock.day(of: now, calendar: calendar), calendar: calendar), today >= start else { return 0 }
+        if let last = Day.date(lastComplaintDay, calendar: calendar), last >= today { return 0 }
+        return count(at: now, calendar: calendar) + 1
+    }
 }

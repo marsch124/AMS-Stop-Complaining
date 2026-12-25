@@ -1,12 +1,12 @@
 import AppKit
 import CoreGraphics
 
-// App icon: a calm purple with a gentle light-to-deep fall, and ONE white hand-drawn symbol — a wristband seen
+// App icon: a calm blue (purple until 0.2.1; his pick 25 Dec 2026) with a gentle light-to-deep fall, and ONE white hand-drawn symbol — a wristband seen
 // from the side (an open ellipse on top, its lower rim below, two small ties). 24-point grid, round ends,
 // no fill, opaque (TestFlight refuses transparency). Hand-drawn, because Apple's licence does not allow SF Symbols
 // in app icons.   Run from the repo:  swift Tools/make-icon.swift
-let top = CGColor(red: 0xB6 / 255.0, green: 0x6B / 255.0, blue: 0xE8 / 255.0, alpha: 1)
-let bottom = CGColor(red: 0x8E / 255.0, green: 0x3F / 255.0, blue: 0xD0 / 255.0, alpha: 1)
+let top = CGColor(red: 0x3D / 255.0, green: 0x7B / 255.0, blue: 0xF2 / 255.0, alpha: 1)
+let bottom = CGColor(red: 0x1E / 255.0, green: 0x54 / 255.0, blue: 0xD6 / 255.0, alpha: 1)
 func symbol(_ ctx: CGContext) {
     // The upper rim: a slightly uneven ellipse, as if drawn by hand.
     let a = CGMutablePath()

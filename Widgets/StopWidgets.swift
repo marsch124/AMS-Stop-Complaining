@@ -3,8 +3,10 @@ import WidgetKit
 import AppIntents
 import StopCore
 
-private let band = Color(red: 0.686, green: 0.322, blue: 0.871)
-private let caughtGreen = Color(.systemGreen)
+/// The band's blue (lilac until 0.2.1).
+private let band = Color(red: 0.145, green: 0.388, blue: 0.922)
+/// Caught it in time: berry, as in the app (green until 0.2.1).
+private let caughtGreen = Color(red: 0.761, green: 0.216, blue: 0.478)
 
 @main
 struct StopWidgets: WidgetBundle {
@@ -20,12 +22,12 @@ struct ComplainedControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.schabbauer.AMSStopComplaining.complained") {
             ControlWidgetButton(action: OpenURLIntent(URL(string: "amsstop://complained")!)) {
-                Label("I complained", systemImage: "arrow.left.arrow.right")
+                Label("I complained", systemImage: "exclamationmark.bubble.fill")
             }
             .tint(band)
         }
         .displayName("I complained")
-        .description("Switches your band to the other wrist and starts again at day 0.")
+        .description("Switches your band to the other wrist and starts again.")
     }
 }
 
@@ -47,10 +49,12 @@ struct DayEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot?
     var count: Int { snapshot?.count(at: date) ?? 0 }
+    /// The day he is on ("Day 3"), as on Today.
+    var day: Int { snapshot?.day(at: date) ?? 0 }
     var longest: Int { snapshot?.longest(at: date) ?? 0 }
 }
 
-/// The count works itself out at every midnight, so it stays right without the app opening.
+/// The count works itself out at every 7 pm (the end of a day of the count), so it stays right without the app opening.
 struct DayProvider: TimelineProvider {
     func placeholder(in context: Context) -> DayEntry {
         DayEntry(date: Date(), snapshot: WidgetSnapshot(started: true, startDay: Day.adding(Day.today, days: -7) ?? Day.today,
@@ -63,10 +67,11 @@ struct DayProvider: TimelineProvider {
         let snap = SnapshotKeychain.read()
         let cal = Calendar.current
         var entries = [DayEntry(date: Date(), snapshot: snap)]
-        var d = cal.startOfDay(for: Date())
+        var d = Date()
         for _ in 0..<7 {
-            d = cal.date(byAdding: .day, value: 1, to: d)!
+            d = DayClock.nextChange(after: d, calendar: cal)
             entries.append(DayEntry(date: d.addingTimeInterval(1), snapshot: snap))
+            d = d.addingTimeInterval(2)
         }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
@@ -80,7 +85,7 @@ struct DayWidget: Widget {
                 .widgetURL(Route.today.url)
         }
         .configurationDisplayName("Day of 21")
-        .description("Your complaint-free day count and where your band is.")
+        .description("The day you are on and where your band is.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .systemSmall])
     }
 }
@@ -96,17 +101,17 @@ struct DayWidgetView: View {
             Gauge(value: Double(min(entry.count, 21)), in: 0...21) {
                 Text("of 21")
             } currentValueLabel: {
-                Text(started ? "\(entry.count)" : "–").font(.title3.bold())
+                Text(started ? "\(min(entry.day, 21))" : "–").font(.title3.bold())
             }
             .gaugeStyle(.accessoryCircularCapacity)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 Text("Stop Complaining").font(.headline).widgetAccentable()
-                Text(started ? "Day \(entry.count) of 21" : "Not started").font(.subheadline)
+                Text(started ? Rules.dayLine(entry.day) : "Not started").font(.subheadline)
                 Text(started ? "Band \(entry.snapshot!.wrist.title) · best \(entry.longest)" : "Open the app to start").font(.caption)
             }
         case .accessoryInline:
-            Text(started ? "Day \(entry.count) of 21 · band \(entry.snapshot!.wrist.rawValue)" : "Stop Complaining")
+            Text(started ? "\(Rules.dayLine(entry.day)) · band \(entry.snapshot!.wrist.rawValue)" : "Stop Complaining")
         default:
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -115,8 +120,8 @@ struct DayWidgetView: View {
                     Text(started ? entry.snapshot!.wrist.rawValue.capitalized : "").font(.caption.weight(.semibold)).foregroundStyle(band)
                 }
                 Spacer(minLength: 0)
-                Text(started ? "Day \(entry.count)" : "Start").font(.system(size: 34, weight: .bold, design: .rounded)).minimumScaleFactor(0.6)
-                Text("of 21 days").font(.subheadline).foregroundStyle(.secondary)
+                Text(started ? (entry.day > 21 ? "21 days!" : "Day \(entry.day)") : "Start").font(.system(size: 34, weight: .bold, design: .rounded)).minimumScaleFactor(0.6)
+                Text(entry.day > 21 ? "You did it" : "of 21 days").font(.subheadline).foregroundStyle(.secondary)
                 ProgressView(value: Double(min(entry.count, 21)), total: 21).tint(band)
                 Text("Longest run \(entry.longest)").font(.caption).foregroundStyle(.secondary)
             }

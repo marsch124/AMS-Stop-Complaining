@@ -5,6 +5,11 @@ import StopCore
 /// daily note. Cancel leaves everything as it was.
 struct EveningSheet: View {
     let day: String
+    /// The date this sheet was opened for. A refresh at midnight builds the sheet again with the new date;
+    /// what is being typed still belongs to the date it was opened on.
+    @State private var heldDay: String?
+    @State private var wasToday = false
+    private var shownDay: String { heldDay ?? day }
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -27,8 +32,8 @@ struct EveningSheet: View {
                         HStack(spacing: 10) {
                             IconBadge(symbol: "moon.stars.fill", colour: Theme.evening, size: 36)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(day == Day.today ? "Day \(p.count) of 21" : dayTitle(day)).font(.headline)
-                                Text("Caught today: \(Rules.catches(on: day, store.data).count) · complaints: \(Rules.complaints(on: day, store.data).count)")
+                                Text(shownDay == Day.today ? Rules.dayLine(p.eveningDay) : dayTitle(shownDay)).font(.headline)
+                                Text("This day: caught \(Rules.catches(on: shownDay, store.data).count) · complaints \(Rules.complaints(on: shownDay, store.data).count)")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
@@ -61,7 +66,7 @@ struct EveningSheet: View {
                         AddPhotoButtons(limit: Evening.maxPhotos - photos.count) { add($0) }
                     }
                     if let problem { NoticeCard(text: problem, alarm: true) }
-                    if day == Day.today {
+                    if shownDay == Day.today {
                         Toggle(isOn: $sendToParagon) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Also write it in PARAGON").font(.subheadline.weight(.semibold))
@@ -89,9 +94,10 @@ struct EveningSheet: View {
         .interactiveDismissDisabled()
         .accessibilityIdentifier("evening-sheet")
         .onAppear {
+            if heldDay == nil { heldDay = day; wasToday = day == Day.today }
             guard !loaded else { return }
             loaded = true
-            if let e = store.data.evening(day) { wentWell = e.wentWell; photos = e.photos }
+            if let e = store.data.evening(shownDay) { wentWell = e.wentWell; photos = e.photos }
         }
     }
 
@@ -104,19 +110,23 @@ struct EveningSheet: View {
     }
 
     private func cancel() {
-        let saved = store.data.evening(day)?.photos ?? []
+        let saved = store.data.evening(shownDay)?.photos ?? []
         PhotoFiles.discard(touched.filter { !saved.contains($0) }, store.data)
         dismiss()
     }
 
     private func save(_ p: Rules.Progress) {
-        var e = store.data.evening(day) ?? Evening(day: day)
+        var e = store.data.evening(shownDay) ?? Evening(day: shownDay)
         let text = wentWell.trimmingCharacters(in: .whitespacesAndNewlines)
         e.wentWell = text; e.photos = photos
         if !Store.isDemo { store.save(e, in: \.evenings) }
         PhotoFiles.discard(touched, store.data)
         dismiss()
-        if sendToParagon, day == Day.today, !text.isEmpty, let url = ParagonLink.url(wentWell: text, progress: p) {
+        if sendToParagon, shownDay != Day.today, heldDay == day, wasToday, !text.isEmpty {
+            // Opened before midnight, saved after: PARAGON would file it under the new day. Say so, never silently.
+            Outside.problem = "It is past midnight, so the line was not sent to PARAGON. It is saved here."
+        }
+        if sendToParagon, shownDay == Day.today, !text.isEmpty, let url = ParagonLink.url(wentWell: text, progress: p) {
             openURL(url) { ok in if !ok { Outside.problem = "PARAGON did not open, so the line is only here. Is PARAGON on this iPhone?" } }
         }
     }

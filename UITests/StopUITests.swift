@@ -17,12 +17,12 @@ final class StopUITests: XCTestCase {
         XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 10))
         app.buttons["start-button"].tap()
         XCTAssertTrue(app.buttons["complained-button"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Band on left wrist"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "wrist", "Band on left wrist")).firstMatch.exists)
         app.buttons["complained-button"].tap()
         XCTAssertTrue(app.buttons["kind-gossip"].waitForExistence(timeout: 5))
         app.buttons["kind-gossip"].tap()
         app.buttons["turn-save"].tap()
-        XCTAssertTrue(app.staticTexts["Band on right wrist"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "wrist", "Band on right wrist")).firstMatch.waitForExistence(timeout: 5))
         app.buttons["caught-button"].tap()
         XCTAssertTrue(app.staticTexts["Caught it — 1 today"].waitForExistence(timeout: 3))
         app.buttons["evening-card"].tap()
@@ -38,8 +38,8 @@ final class StopUITests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 10))
         app.buttons["start-button"].tap()
-        XCTAssertTrue(app.buttons["what-counts"].waitForExistence(timeout: 5))
-        app.buttons["what-counts"].tap()
+        XCTAssertTrue(app.tabBars.buttons["What counts"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["What counts"].tap()
         XCTAssertTrue(app.buttons["counts-yes"].waitForExistence(timeout: 5))
         app.buttons["counts-yes"].tap(); app.buttons["counts-no"].tap()
         XCTAssertTrue(app.staticTexts["It does not count."].waitForExistence(timeout: 3))
@@ -59,7 +59,7 @@ final class StopUITests: XCTestCase {
         app.buttons["complained-button"].tap()
         XCTAssertTrue(app.buttons["turn-cancel"].waitForExistence(timeout: 5))
         app.buttons["turn-cancel"].tap()
-        XCTAssertTrue(app.staticTexts["Band on left wrist"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "wrist", "Band on left wrist")).firstMatch.waitForExistence(timeout: 5))
     }
 
     /// What is saved is still there after the app is closed and opened again: written to the file and read back,
@@ -73,15 +73,19 @@ final class StopUITests: XCTestCase {
         app.buttons["complained-button"].tap()
         XCTAssertTrue(app.buttons["turn-save"].waitForExistence(timeout: 5))
         app.buttons["turn-save"].tap()
-        XCTAssertTrue(app.staticTexts["Band on right wrist"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "wrist", "Band on right wrist")).firstMatch.waitForExistence(timeout: 5))
         app.buttons["caught-button"].tap()
         sleep(2)            // the save waits 0.4 s, then writes in the background
         app.terminate()
         app = launch(["-testHome", home])
-        XCTAssertTrue(app.staticTexts["Band on right wrist"].waitForExistence(timeout: 10), "the complaint was read back from the file")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "wrist", "Band on right wrist")).firstMatch.waitForExistence(timeout: 10), "the complaint was read back from the file")
         app.tabBars.buttons["History"].tap()
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        let today = app.descendants(matching: .any)["day-" + f.string(from: Date())]
+        // The day of the count: from 19:00 on it is the next date (0.3). On the last evening of a month that
+        // date is in the month History opens on (it opens on the running day's month).
+        let hour = Calendar.current.component(.hour, from: Date())
+        let running = hour >= 19 ? Calendar.current.date(byAdding: .day, value: 1, to: Date())! : Date()
+        let today = app.descendants(matching: .any)["day-" + f.string(from: running)]
         XCTAssertTrue(today.waitForExistence(timeout: 5))
         XCTAssertTrue(today.label.contains("today, started again"), today.label)
         XCTAssertTrue(today.label.contains("caught it"), today.label)

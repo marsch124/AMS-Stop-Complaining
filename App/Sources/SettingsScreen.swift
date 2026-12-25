@@ -7,7 +7,6 @@ struct SettingsScreen: View {
     @ObservedObject private var outside = OutsideState.shared
     @Environment(\.colorScheme) private var scheme
     @AppStorage("sendToParagon") private var sendToParagon = false
-    @State private var whatCounts = false
     @State private var changeStart = false
     @State private var askStartOver = false
     @State private var copyNote = ""
@@ -18,8 +17,10 @@ struct SettingsScreen: View {
         NavigationStack {
             Form {
                 Section("Your challenge") {
-                    row("flag.fill", Theme.band, "Started", Day.date(s.startDay).map { $0.formatted(.dateTime.day().month(.wide).year()) } ?? "Not yet")
+                    row("flag.fill", Theme.band, "Started", s.startDay > Day.today && s.startDay == DayClock.today() ? "This evening, 19:00"
+                        : Day.date(s.startDay).map { $0.formatted(.dateTime.day().month(.wide).year()) } ?? "Not yet")
                     row("circle.circle.fill", Theme.band, "Band now on", p.wrist == .left ? "Left wrist" : "Right wrist")
+                    row("clock.fill", Theme.history, "A day ends at", "19:00 (7 pm)")
                     Button { changeStart = true } label: { label("calendar.badge.clock", Theme.band, "Change start day or wrist") }
                         .accessibilityIdentifier("settings-change-start")
                     Button { askStartOver = true } label: { label("arrow.counterclockwise", Theme.band, "Start over from today") }
@@ -93,8 +94,6 @@ struct SettingsScreen: View {
                 } header: { Text("Your data") } footer: { Text("Everything is in iCloud Drive (folder AMS Stop Complaining), photos too. A safety copy is made every day; 60 are kept.") }
 
                 Section("About") {
-                    Button { whatCounts = true } label: { label("quote.bubble.fill", Theme.band, "What counts as a complaint") }
-                        .accessibilityIdentifier("settings-what-counts")
                     NavigationLink { GuideView() } label: { label("questionmark.circle.fill", Theme.history, "How it works") }
                         .accessibilityIdentifier("settings-guide")
                     NavigationLink { WhatsNewView() } label: { label("sparkles", Theme.kind, "What's new") }
@@ -106,14 +105,13 @@ struct SettingsScreen: View {
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $changeStart) { ChangeStartSheet() }
-            .sheet(isPresented: $whatCounts) { WhatCountsView() }
             .confirmationDialog("Start over from today?", isPresented: $askStartOver, titleVisibility: .visible) {
                 Button("Start over") {
                     // The band stays where it is now; today's complaints count again from the new start, so step back over them.
                     let p = Rules.progress(store.data)
-                    store.chooseStart(day: Day.today, wrist: p.complainedToday % 2 == 0 ? p.wrist : p.wrist.other)
+                    store.chooseStart(day: DayClock.today(), wrist: p.complainedToday % 2 == 0 ? p.wrist : p.wrist.other)
                 }
-            } message: { Text("The count starts at day 0 today; longest run and free days count from today too. Every complaint, catch, evening and photo stays in History.") }
+            } message: { Text("You start again at day 1; longest run and free days count from now too. Every complaint, catch, evening and photo stays in History.") }
         }
     }
 
@@ -151,12 +149,13 @@ struct ChangeStartSheet: View {
     @ViewBuilder private var sheetBody: some View {
         NavigationStack {
             Form {
-                DatePicker("Start day", selection: $day, in: ...Date(), displayedComponents: .date)
+                // Up to the day that runs now: after 7 pm that is already tomorrow's date.
+                DatePicker("Start day", selection: $day, in: ...(Day.date(DayClock.today()) ?? Date()), displayedComponents: .date)
                 Picker("Band started on", selection: $wrist) {
                     Text("Left wrist").tag(Wrist.left)
                     Text("Right wrist").tag(Wrist.right)
                 }
-                Section { } footer: { Text("Days before the start day are not counted. Complaints stay where they are.") }
+                Section { } footer: { Text("Days before the start day are not counted. Complaints stay where they are. A day ends at 19:00; after that the next date is the day that runs.") }
             }
             .navigationTitle("Start")
             .navigationBarTitleDisplayMode(.inline)

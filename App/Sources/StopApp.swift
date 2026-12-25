@@ -75,7 +75,7 @@ extension View {
     func countsAsSheet() -> some View { modifier(CountsAsSheet()) }
 }
 
-/// Three tabs: Today, History, Settings.
+/// Four tabs: Today, History, What counts, Settings.
 struct RootView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var router: Router
@@ -85,9 +85,8 @@ struct RootView: View {
     @State private var evening = false
     @State private var toast: String?
     @State private var toastColour = Theme.caught
-    @State private var demoCounts = false
 
-    /// `-tab history|settings` opens on that tab (pictures and screen tests).
+    /// `-tab history|counts|settings` opens on that tab (pictures and screen tests).
     private static let firstTab: String = {
         let a = ProcessInfo.processInfo.arguments
         guard let i = a.firstIndex(of: "-tab"), i + 1 < a.count else { return "today" }
@@ -114,14 +113,14 @@ struct RootView: View {
         }
         .sheet(item: $turnAround) { c in TurnAroundSheet(complaint: c) }
         .sheet(isPresented: $evening) { EveningSheet(day: Day.today) }
-        .sheet(isPresented: $demoCounts) { WhatCountsView(next: .complain(complained)) }
         .onChange(of: router.pending) { _, _ in handlePending() }
         .onChange(of: store.fileState) { _, _ in handlePending() }
         .onChange(of: store.data.settings.started) { _, _ in handlePending() }
         .onAppear { handlePending(); demoSheet(); store.firstScreenShown() }
         .onOpenURL { url in if let r = Route(url: url) { router.go(r) } }
         .onChange(of: phase) { _, new in
-            if new == .active { store.cameToFront(); Outside.refresh(store) }
+            // Back in front: the day may have ended meanwhile (7 pm) — work the screens out again.
+            if new == .active { store.objectWillChange.send(); store.cameToFront(); Outside.refresh(store) }
             else {
                 store.flush()
                 if new == .background { store.wentToBack() }
@@ -129,9 +128,20 @@ struct RootView: View {
         }
         // The shared folder is known a moment after the start: the photos can be found from then on.
         .onChange(of: store.place) { _, _ in Outside.refresh(store) }
-        // Midnight with the app open: Today, the ring and the evening card move to the new day.
+        // Midnight with the app open: the evening card moves to the new date (and the "is done" line goes).
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             store.objectWillChange.send(); Outside.refresh(store)
+        }
+        // 7 pm with the app open: the day of the count ends — the ring, the figures and History move on.
+        .task {
+            // Short steps against the wall clock: a long sleep does not count the time the iPhone itself slept.
+            var shown = DayClock.today()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                if Task.isCancelled { return }
+                let now = DayClock.today()
+                if now != shown { shown = now; store.objectWillChange.send(); Outside.refresh(store) }
+            }
         }
         // Every change (also one arriving from another device) renews the Lock Screen, Walk Through's figure and the reminder.
         .onChange(of: store.data) { _, _ in Outside.refresh(store) }
@@ -144,9 +154,12 @@ struct RootView: View {
                 TodayScreen(complained: complained, caught: caught, openEvening: { evening = true })
             }
             Tab("History", systemImage: "calendar", value: "history") { HistoryScreen() }
+            Tab("What counts", systemImage: "quote.bubble.fill", value: "counts") {
+                WhatCountsView(next: .complain(complained), asTab: true)
+            }
             Tab("Settings", systemImage: "gearshape.fill", value: "settings") { SettingsScreen() }
         }
-        .tint(tab == "history" ? Theme.history : tab == "settings" ? Theme.settings : Theme.band)
+        .tint(tab == "history" ? Theme.history : tab == "counts" ? Theme.counts : tab == "settings" ? Theme.settings : Theme.band)
     }
 
     /// "I complained": the band switches at once; the sheet only adds what it was (Cancel takes it back).
@@ -189,7 +202,7 @@ struct RootView: View {
         show("Caught it — \(n) today")
     }
 
-    /// A short notice at the top. Green only for "caught it"; purple for the band; grey for anything else.
+    /// A short notice at the top. Green only for "caught it"; blue for the band; grey for anything else.
     private func show(_ text: String, _ colour: Color = Theme.caught) {
         toastColour = colour
         withAnimation { toast = text }
@@ -229,7 +242,7 @@ struct RootView: View {
         let a = ProcessInfo.processInfo.arguments
         guard Store.isDemo, let i = a.firstIndex(of: "-sheet"), i + 1 < a.count else { return }
         if a[i + 1] == "evening" { evening = true }
-        if a[i + 1] == "counts" { demoCounts = true }
+        if a[i + 1] == "counts" { tab = "counts" }
         if a[i + 1] == "turn" {
             var c = Complaint(kind: Kind.complaint.rawValue, better: "finish the report tonight, so tomorrow is free.")
             c.id = "c_picture"
@@ -253,7 +266,7 @@ struct FirstStartView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
                         rule("circle.circle.fill", Theme.band, "Wear a band on one wrist — or picture one here.")
-                        rule("arrow.left.arrow.right", Theme.band, "Each time you complain out loud, switch it to the other wrist. The count starts again.")
+                        rule(Theme.complaintSymbol, Theme.band, "Each time you complain out loud, switch it to the other wrist. The count starts again.")
                         rule("hand.raised.fill", Theme.caught, "Stopped yourself in time? That counts as a win and never resets.")
                         rule("calendar", Theme.history, "21 complaint-free days in a row, and complaining is no longer a habit.")
                     }
@@ -267,7 +280,7 @@ struct FirstStartView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("start-wrist")
                 Button {
-                    store.setFirstStart(day: Day.today, wrist: wrist)
+                    store.setFirstStart(day: DayClock.today(), wrist: wrist)
                     Reminders.ask()
                 } label: { Label("Start today", systemImage: "play.fill") }
                 .buttonStyle(MainButtonStyle(colour: Theme.band))

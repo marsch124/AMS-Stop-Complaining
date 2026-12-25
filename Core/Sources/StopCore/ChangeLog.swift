@@ -13,6 +13,27 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.3", date: "25 Dec 2026", new: [
+            "Today: the ring is now 21 dots, one for each day, in three groups of seven — the three weeks. A finished free day is a full dot, the day that runs now is orange, days still to come are pale. A row under the ring says what the colours mean.",
+            "A day now ends at 7 pm (19:00), no longer at midnight. At 7 pm a day without a complaint becomes a free day: its dot fills, Free days goes up by one and History shows it — so you see it at your evening check. Today then says \"Day 3 is done: a free day\" until midnight.",
+            "From 7 pm on, the next day runs. A complaint after 7 pm counts for that next day; the day that just ended stays a free day.",
+            "\"What counts\" is now a tab of its own at the bottom, between History and Settings.",
+            "Each week has its own colour: week 1 blue, week 2 green, week 3 gold. The dots of the ring and the free days in History use them.",
+        ], changed: [
+            "Today: the big number is now the day you are on. On your third day it says \"Day 3\". Before, it said \"Day 2\" there, because it counted only the days that were over — while History already showed a third day.",
+            "After a complaint, Today says \"Day 0\" and when day 1 begins (the next 7 pm).",
+            "The lilac is gone; it is no longer the colour of the app. Your band and \"I complained\" are blue. \"Caught it in time\" is berry (it was green; green is week 2 now). Today stays orange. The app icon is blue.",
+            "The two arrows are gone. \"I complained\", a complaint in a list and a complaint's photo now carry a speech bubble with an exclamation mark. In History, Year, the days that started again carry the same ring as in Month.",
+            "Today: the words \"Band on left wrist\" are now a picture: your two hands as you see them in front of you, with the blue band under the wrist it is on. When you complain, the band slides to the other hand.",
+            "Today: the line under \"I complained\" (\"Switches your band and starts again at day 0\") is gone.",
+            "Today: the evening check card shows your first photo of the day as a small picture (with \"+2\" when there are more) and a large tick once it is filled in. Before, it showed a small photo sign with a number and a small tick.",
+            "Today: \"What counts as a complaint?\" under the buttons is gone, and so is its row in Settings — it has its tab now.",
+            "The Lock Screen and Home Screen widget shows the day you are on, like Today, and moves on at 7 pm.",
+            "The evening check and the line sent to PARAGON name the day the check is about: after 7 pm that is the day that just ended.",
+            "The evening check itself stays with the date: until midnight it is the check of that date.",
+            "Nothing in the past moved: days before 25 Dec 2026 keep their end at midnight.",
+            "For Walk Through's Board and Tracking the figure stays the finished free days (\"2 of 21\"), and counts a day that ended at 7 pm only from midnight on, so Tracking never ticks a wrong day. The Board's second line now says which day runs.",
+        ], fixed: []),
         ChangeEntry(version: "0.2.1", date: "25 Dec 2026", new: [], changed: [
             "History, Month: today's disc is now orange, the colour of the History tab, with a white number. In 0.2 it was black by day and white at night.",
             "The \"Today\" sign in the row under the days is orange too.",

@@ -2,8 +2,10 @@ import SwiftUI
 import StopCore
 
 // The look: Apple's own grouped pages and cards, tight spacing, Apple's text sizes, a large icon on every row.
-// Each part has its own colour. Purple = your band (and the main button). Green = caught it in time.
-// Red is kept for alarms only (a save that did not go through). No teal.
+// Each part has its own colour. Since 0.3 (his pick "2c", 25 Dec 2026: "I don't like the lilac … this should not be
+// the signature colour of the app anymore"): blue = your band and the main button; each week of the 21 days has its
+// own colour (week 1 blue, week 2 green, week 3 gold); orange = today; berry = caught it in time.
+// Red is kept for alarms only (a save that did not go through). No teal. No lilac.
 
 extension Color {
     /// "AF52DE" → colour.
@@ -15,12 +17,23 @@ extension Color {
 }
 
 enum Theme {
-    /// The band: the ring, "I complained", the wrist, a started-again day.
-    /// The purple of the approved picture (iOS 26's own purple is much pinker): AF52DE by day, BF5AF2 at night.
-    static let band = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.749, green: 0.353, blue: 0.949, alpha: 1)
-                                                                     : UIColor(red: 0.686, green: 0.322, blue: 0.871, alpha: 1) })
-    /// Caught it in time — the only green in the app.
-    static let caught = Color(.systemGreen)
+    private static func pair(_ day: String, _ night: String) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(Color(hex: night)) : UIColor(Color(hex: day)) })
+    }
+    /// The band: "I complained", the wrist, a started-again day. Blue (lilac AF52DE until 0.2.1). Also week 1.
+    static let band = pair("2563EB", "5B8DEF")
+    /// The three weeks of the 21 days: the dots of the ring and a free day in History. Week 1 is the band's blue.
+    static let week2 = pair("2E9E5B", "3DBB74")
+    static let week3 = pair("E5A800", "F2BC1B")
+    static func week(_ n: Int) -> Color { n <= 1 ? band : n == 2 ? week2 : week3 }
+    /// Words and numbers on a week's disc: white, but dark on gold (white on gold cannot be read).
+    static func onWeek(_ n: Int) -> Color { n >= 3 ? Color.black.opacity(0.85) : .white }
+    /// Words in a week's colour on the page: gold is darkened by day so it stays readable.
+    static func weekInk(_ n: Int, _ scheme: ColorScheme) -> Color { n >= 3 && scheme != .dark ? Color(hex: "9A6F00") : ink(week(n), scheme) }
+    /// Caught it in time — berry (green until 0.2.1; green is week 2 now).
+    static let caught = pair("C2377A", "E05A99")
+    /// "What counts": its tab and its headings — brown, like "what you say most often" (green is week 2 only).
+    static let counts = kind
     /// Free days total, History (amber).
     static let history = Color(hex: "D9821F")
     /// What you say most often (brown).
@@ -31,6 +44,9 @@ enum Theme {
     static let settings = Color(hex: "2F6FB7")
     /// Alarms only: a save that did not go through, a damaged file.
     static let warn = Color(.systemRed)
+
+    /// A complaint said out loud — on "I complained", on every complaint row and photo. (Two arrows until 0.2.1.)
+    static let complaintSymbol = "exclamationmark.bubble.fill"
 
     static let edge: CGFloat = 16
     static let gap: CGFloat = 8
@@ -107,7 +123,7 @@ struct Card<Content: View>: View {
 }
 
 extension Kind {
-    /// Every kind is a complaint: all in the band's purple (one colour, one meaning).
+    /// Every kind is a complaint: all in the band's blue (one colour, one meaning).
     var colour: Color { Theme.band }
 }
 

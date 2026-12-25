@@ -53,7 +53,7 @@ enum Outside {
     }
 
     private static func writeWalkGlance(_ p: Rules.Progress, eveningDone: Bool) {
-        let key = (figure: p.started ? "\(p.count)" : "-", line: "\(p.longest)", done: eveningDone, day: Day.today)
+        let key = (figure: p.started ? "\(p.countByDate)" : "-", line: "\(p.day) \(p.longest)", done: eveningDone, day: Day.today)
         if let l = lastGlance, l == key { return }
         Task.detached(priority: .utility) {
             let fm = FileManager.default
@@ -137,7 +137,7 @@ final class ReminderTaps: NSObject, UNUserNotificationCenterDelegate, @unchecked
 struct StopShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: ComplainedIntent(), phrases: ["I complained in \(.applicationName)", "Switch my band in \(.applicationName)"],
-                    shortTitle: "I complained", systemImageName: "arrow.left.arrow.right")
+                    shortTitle: "I complained", systemImageName: "exclamationmark.bubble.fill")
         AppShortcut(intent: CaughtIntent(), phrases: ["Caught it in \(.applicationName)"],
                     shortTitle: "Caught it in time", systemImageName: "hand.raised.fill")
         AppShortcut(intent: EveningIntent(), phrases: ["Evening check in \(.applicationName)"],

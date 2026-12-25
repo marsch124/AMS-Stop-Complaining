@@ -10,7 +10,6 @@ struct TodayScreen: View {
     @EnvironmentObject private var store: Store
     @ObservedObject private var outside = OutsideState.shared
     @Environment(\.colorScheme) private var scheme
-    @State private var whatCounts = false
 
     var body: some View {
         let p = Rules.progress(store.data)
@@ -25,19 +24,13 @@ struct TodayScreen: View {
                     ring(p)
                     figures(p)
                     if store.data.settings.started {
-                        VStack(spacing: 4) {
-                            Button(action: complained) { Label("I complained", systemImage: "arrow.left.arrow.right") }
-                                .buttonStyle(MainButtonStyle(colour: Theme.band))
-                                .accessibilityIdentifier("complained-button")
-                            Text("Switches your band and starts again at day 0").font(.footnote).foregroundStyle(.secondary)
-                        }
-                        .padding(.top, 4)
+                        Button(action: complained) { Label("I complained", systemImage: Theme.complaintSymbol) }
+                            .buttonStyle(MainButtonStyle(colour: Theme.band))
+                            .accessibilityIdentifier("complained-button")
+                            .padding(.top, 4)
                         Button(action: caught) { Label("Caught it in time", systemImage: "hand.raised.fill") }
                             .buttonStyle(TintButtonStyle(colour: Theme.caught))
                             .accessibilityIdentifier("caught-button")
-                        Button { whatCounts = true } label: { Label("What counts as a complaint?", systemImage: "quote.bubble") }
-                            .font(.subheadline.weight(.semibold)).tint(Theme.band)
-                            .accessibilityIdentifier("what-counts")
                         eveningCard
                         todayList
                     }
@@ -46,7 +39,6 @@ struct TodayScreen: View {
             }
             .background(Theme.page(scheme))
             .navigationTitle("Today")
-            .sheet(isPresented: $whatCounts) { WhatCountsView(next: .complain(complained)) }
         }
     }
 
@@ -56,36 +48,55 @@ struct TodayScreen: View {
         Card {
             VStack(spacing: 10) {
                 ZStack {
-                    Circle().stroke(Theme.wash(Theme.band, scheme), lineWidth: 18)
-                    Circle().trim(from: 0, to: max(0.001, p.ring))
-                        .stroke(Theme.band, style: StrokeStyle(lineWidth: 18, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
+                    DotRing(dots: Rules.dots(p))
                     VStack(spacing: 2) {
-                        Text(p.count >= Rules.goal ? "21 days!" : "Day \(p.count)")
+                        Text(p.count >= Rules.goal ? "21 days!" : "Day \(p.day)")
                             .font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit()
                             .minimumScaleFactor(0.6).lineLimit(1)
                         Text(p.count >= Rules.goal ? "You did it — keep going" : "of 21 days").font(.subheadline).foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, 34)
                 }
-                .frame(width: 190, height: 190)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Day \(p.count) of 21")
+                .frame(width: 214, height: 214)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(p.count >= Rules.goal ? "21 days, you did it" : "Day \(p.day) of 21")
+                .accessibilityValue("\(min(p.count, Rules.goal)) free days done")
                 .accessibilityIdentifier("ring")
-                Label("Band on \(p.wrist.title)", systemImage: "circle.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.ink(Theme.band, scheme))
-                    .padding(.horizontal, 12).padding(.vertical, 5)
-                    .background(Theme.wash(Theme.band, scheme), in: Capsule())
-                    .accessibilityIdentifier("wrist")
-                if p.count == 0 && p.started {
-                    Text(p.complainedToday > 0 ? "A fresh start: tomorrow is day 1 if today stays clean from here." : "Today counts as day 1 once it is over.")
+                WristMark(wrist: p.wrist)
+                // What the dots mean, on the screen itself.
+                HStack(spacing: 10) {
+                    ForEach(1...3, id: \.self) { w in dotKey(Theme.week(w), "Week \(w)") }
+                    dotKey(Theme.history, "Today")
+                }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                .accessibilityIdentifier("ring-key")
+                if p.started, p.doneTonight {
+                    // The day's own dot, in its week's colour — the same sign as in the ring.
+                    HStack(spacing: 5) {
+                        Circle().fill(Theme.week(Rules.week(ofRunDay: p.count))).frame(width: 10, height: 10)
+                        Text(p.count > Rules.goal ? "Today is done: a free day" : "Day \(p.count) is done: a free day")
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("done-tonight")
+                } else if p.started, p.day == 0 {
+                    Text(p.complainedToday > 0 ? "A fresh start: day 1 begins \(nextDayText)." : "Your first day has not begun yet.")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
             .padding(.vertical, 16).padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func dotKey(_ colour: Color, _ text: String) -> some View {
+        HStack(spacing: 4) { Circle().fill(colour).frame(width: 9, height: 9); Text(text) }
+    }
+
+    /// When the running day of the count ends: "today at 19:00" or "tomorrow at 19:00".
+    private var nextDayText: String {
+        let next = DayClock.nextChange()
+        return (Calendar.current.isDateInToday(next) ? "today at " : "tomorrow at ") + next.formatted(date: .omitted, time: .shortened)
     }
 
     private func figures(_ p: Rules.Progress) -> some View {
@@ -118,18 +129,32 @@ struct TodayScreen: View {
         let e = store.data.evening(Day.today)
         return Button(action: openEvening) {
             HStack(spacing: 10) {
-                IconBadge(symbol: "moon.stars.fill", colour: Theme.evening)
+                IconBadge(symbol: "moon.stars.fill", colour: Theme.evening, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Evening check").font(.headline).foregroundStyle(.primary)
                     Text(e.map { $0.isEmpty ? "What went well today?" : $0.wentWell } ?? "What went well today?")
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if let e, !e.photos.isEmpty {
-                    Label("\(e.photos.count)", systemImage: "photo.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink(Theme.photos, scheme))
+                // The first photo of the day, small; "+2" on it when there are more.
+                if let e, let first = e.photos.first {
+                    PhotoThumb(file: first, size: 44)
+                        .overlay(alignment: .bottomTrailing) {
+                            if e.photos.count > 1 {
+                                Text("+\(e.photos.count - 1)").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 4).padding(.vertical, 1)
+                                    .background(.black.opacity(0.6), in: Capsule()).padding(2)
+                            }
+                        }
+                        .accessibilityLabel(e.photos.count == 1 ? "1 photo" : "\(e.photos.count) photos")
+                        .accessibilityIdentifier("evening-thumb")
                 }
-                Image(systemName: e.map { !$0.isEmpty } == true ? "checkmark.circle.fill" : "chevron.right")
-                    .font(.body.weight(.semibold)).foregroundStyle(e.map { !$0.isEmpty } == true ? Theme.evening : Color.secondary)
+                if e.map({ !$0.isEmpty }) == true {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 40, weight: .semibold))
+                        .foregroundStyle(Theme.evening).accessibilityLabel("Filled in").accessibilityIdentifier("evening-done")
+                } else {
+                    Image(systemName: "chevron.right").font(.body.weight(.semibold)).foregroundStyle(Color.secondary)
+                }
             }
             .padding(10)
             .background(Theme.card(scheme), in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
@@ -140,7 +165,7 @@ struct TodayScreen: View {
 
     /// What happened today, newest first: each complaint (tap to change what it was) and each catch.
     @ViewBuilder private var todayList: some View {
-        let today = Day.today
+        let today = DayClock.today()
         let cs = Rules.complaints(on: today, store.data).reversed()
         if !cs.isEmpty {
             PartHeading(text: "Today's complaints", colour: Theme.band).padding(.top, 6)
@@ -165,7 +190,7 @@ struct ComplaintRow: View {
     var body: some View {
         Button { edit = true } label: {
             HStack(spacing: 10) {
-                IconBadge(symbol: complaint.knownKind?.symbol ?? "arrow.left.arrow.right", colour: complaint.knownKind?.colour ?? Theme.band)
+                IconBadge(symbol: complaint.knownKind?.symbol ?? Theme.complaintSymbol, colour: complaint.knownKind?.colour ?? Theme.band)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack {
                         Text(complaint.knownKind?.title ?? "Complaint").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -201,5 +226,75 @@ struct NoticeCard: View {
         .padding(10)
         .background(Theme.wash(alarm ? Theme.warn : Theme.settings, scheme), in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
         .accessibilityIdentifier("notice")
+    }
+}
+
+/// The ring of Today: one dot per day of the 21, in three groups of seven — the three weeks, each in its colour.
+/// A finished free day is full colour, the day that runs now is orange (as in History), days to come are pale.
+struct DotRing: View {
+    let dots: [Rules.Dot]
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        GeometryReader { g in
+            let side = min(g.size.width, g.size.height)
+            let dot = side * 0.082
+            let r = (side - dot) / 2
+            // 21 steps and three wider gaps: after day 7, after day 14 and at the top between day 21 and day 1.
+            let gap = 13.0, step = (360 - 3 * gap) / Double(Rules.goal)
+            ForEach(0..<dots.count, id: \.self) { i in
+                let angle = (-90 + gap / 2 + step / 2 + Double(i) * step + Double(i / 7) * gap) * Double.pi / 180
+                Circle().fill(colour(i))
+                    .frame(width: dot, height: dot)
+                    .position(x: g.size.width / 2 + r * cos(angle), y: g.size.height / 2 + r * sin(angle))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func colour(_ i: Int) -> Color {
+        let week = Theme.week(i / 7 + 1)
+        switch dots[i] {
+        case .done: return week
+        case .today: return Theme.history
+        case .ahead: return week.opacity(scheme == .dark ? 0.32 : 0.22)
+        }
+    }
+}
+
+/// Which wrist the band is on, as a picture only (his ask, 25 Dec 2026; until then a chip "Band on left wrist"):
+/// your two hands as you see them in front of you, thumbs inward, and the blue band under one of them.
+/// The band slides across when it changes wrist. VoiceOver still reads "Band on left wrist".
+struct WristMark: View {
+    let wrist: Wrist
+    @Namespace private var space
+
+    var body: some View {
+        HStack(spacing: 22) { hand(.left); hand(.right) }
+            .animation(.spring(duration: 0.5, bounce: 0.3), value: wrist)
+            .padding(.top, 2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Band on \(wrist.title)")
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityIdentifier("wrist")
+    }
+
+    private func hand(_ side: Wrist) -> some View {
+        VStack(spacing: 2) {
+            // The symbol's thumb points right: that is your left hand seen from its back. Mirrored it is the right
+            // one, so both thumbs point inward, the way you see your own two hands held up in front of you.
+            Image(systemName: "hand.raised.fingers.spread.fill")
+                .font(.system(size: 34))
+                .scaleEffect(x: side == .right ? -1 : 1, y: 1)
+                .foregroundStyle(side == wrist ? Color.primary.opacity(0.8) : Color.secondary.opacity(0.35))
+            ZStack {
+                Capsule().fill(Color(.systemFill)).frame(width: 22, height: 6)          // a bare wrist
+                if side == wrist {
+                    Capsule().fill(Theme.band).frame(width: 34, height: 10)             // the band
+                        .matchedGeometryEffect(id: "band", in: space)
+                }
+            }
+            .frame(height: 10)
+        }
     }
 }

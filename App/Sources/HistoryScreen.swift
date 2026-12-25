@@ -1,14 +1,14 @@
 import SwiftUI
 import StopCore
 
-/// History: a month of days (purple disc = free, purple ring = started again, green dot = caught it, orange
+/// History: a month of days (disc in its week's colour = free, blue ring = started again, berry dot = caught it, orange
 /// disc = today), the year in short,
 /// and every photo. A tap on a day shows everything of that day.
 struct HistoryScreen: View {
     @EnvironmentObject private var store: Store
     @Environment(\.colorScheme) private var scheme
     @State private var view = HistoryScreen.firstView
-    @State private var month = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!
+    @State private var month = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Day.date(DayClock.today()) ?? Date()))!
     @State private var openDay: DayPick?
     @State private var openPhoto: Rules.PhotoItem?
 
@@ -63,11 +63,16 @@ struct HistoryScreen: View {
                 }
                 .tint(Theme.ink(Theme.band, scheme))
                 MonthGrid(month: month, open: { openDay = DayPick(id: $0) })
-                HStack(spacing: 10) {
-                    legend(AnyView(Circle().fill(Theme.history)), "Today")
-                    legend(AnyView(Circle().fill(Theme.band)), "Free day")
-                    legend(AnyView(Circle().strokeBorder(Theme.band, lineWidth: 2)), "Started again")
-                    legend(AnyView(Circle().fill(Theme.caught).frame(width: 6, height: 6)), "Caught it")
+                VStack(spacing: 4) {
+                    HStack(spacing: 10) {
+                        legend(AnyView(Circle().fill(Theme.history)), "Today")
+                        Text("Free day:")
+                        ForEach(1...3, id: \.self) { w in legend(AnyView(Circle().fill(Theme.week(w))), "week \(w)") }
+                    }
+                    HStack(spacing: 10) {
+                        legend(AnyView(Circle().strokeBorder(Theme.band, lineWidth: 2)), "Started again")
+                        legend(AnyView(Circle().fill(Theme.caught).frame(width: 6, height: 6)), "Caught it")
+                    }
                 }
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 .accessibilityIdentifier("month-legend")
@@ -75,9 +80,9 @@ struct HistoryScreen: View {
             }
             .padding(10)
         }
-        let caught = store.data.liveCatches.filter { Day.text($0.at).hasPrefix(monthKey) }.count
+        let caught = store.data.liveCatches.filter { DayClock.day(of: $0.at).hasPrefix(monthKey) }.count
         let started = store.data.settings.startDay
-        let restarts = Set(store.data.liveComplaints.map { Day.text($0.at) }.filter { $0.hasPrefix(monthKey) && $0 >= started }).count
+        let restarts = Set(store.data.liveComplaints.map { DayClock.day(of: $0.at) }.filter { $0.hasPrefix(monthKey) && $0 >= started }).count
         Card {
             VStack(spacing: 0) {
                 row("Most often", Rules.mostOften(month: monthKey, store.data).map { "\($0.kind.title) · \($0.times)" } ?? "Nothing marked", Theme.kind)
@@ -161,7 +166,7 @@ struct HistoryScreen: View {
                                 .aspectRatio(1, contentMode: .fit)
                                 .overlay(alignment: .bottomLeading) {
                                     if item.fromComplaint {
-                                        Image(systemName: "arrow.left.arrow.right").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                        Image(systemName: Theme.complaintSymbol).font(.caption2.weight(.bold)).foregroundStyle(.white)
                                             .padding(4).background(Theme.band, in: Circle()).padding(4)
                                     }
                                 }
@@ -171,16 +176,16 @@ struct HistoryScreen: View {
                     }
                 }
             }
-            Text("A purple mark on a photo: it belongs to a complaint.").font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
+            Text("A blue speech bubble on a photo: it belongs to a complaint.").font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
         }
     }
 }
 
 struct DayPick: Identifiable { let id: String }
 
-/// The days of one month, Monday first. Free days a purple disc, started-again days a purple ring,
-/// a green dot under a day with a catch. Today has a disc of its own — History's orange (his pick, 25 Dec 2026; black/white looked sad) — and is never
-/// drawn as a free day (it is not over yet); when today started again, the purple ring sits around that disc.
+/// The days of one month, Monday first. Free days a disc in the colour of their week, started-again days a blue ring,
+/// a berry dot under a day with a catch. Today has a disc of its own — History's orange (his pick, 25 Dec 2026; black/white looked sad) — and is never
+/// drawn as a free day (it is not over yet); when today started again, the blue ring sits around that disc.
 struct MonthGrid: View {
     let month: Date
     var open: (String) -> Void
@@ -204,26 +209,27 @@ struct MonthGrid: View {
                 let n = Int(dayID.dropFirst(3))!
                 let date = cal.date(byAdding: .day, value: n - 1, to: first)!
                 let key = Day.text(date)
-                dayCell(n, state: Rules.state(of: key, in: index), caught: caughtDays.contains(key))
-                    .onTapGesture { if key <= Day.today { open(key) } }
+                dayCell(n, state: Rules.state(of: key, in: index), caught: caughtDays.contains(key), week: Rules.week(ofRunDay: index.runDay[key] ?? 1))
+                    .onTapGesture { if key <= DayClock.today() { open(key) } }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("day-\(key)")
             }
         }
     }
 
-    @ViewBuilder private func dayCell(_ n: Int, state: Rules.DayState, caught: Bool) -> some View {
+    /// `week`: for a free day, the week of its run (1, 2, 3) — its disc has that week's colour, as on Today's ring.
+    @ViewBuilder private func dayCell(_ n: Int, state: Rules.DayState, caught: Bool, week: Int) -> some View {
         let mark = Rules.mark(state)
         ZStack {
             switch mark.disc {
-            case .free: Circle().fill(Theme.band)
+            case .free: Circle().fill(Theme.week(week))
             case .today: Circle().fill(Theme.history)
             case .none: EmptyView()
             }
             // Around today's disc, with a gap; on any other day the ring is the day's own outline.
             if mark.ring { Circle().strokeBorder(Theme.band, lineWidth: 2).padding(mark.disc == .today ? -4 : 0) }
             Text("\(n)").font(.subheadline.weight(mark.disc != .none || mark.ring ? .semibold : .regular)).monospacedDigit()
-                .foregroundStyle(mark.disc != .none ? Color.white
+                .foregroundStyle(mark.disc == .free ? Theme.onWeek(week) : mark.disc != .none ? Color.white
                                  : mark.ring ? Theme.ink(Theme.band, scheme) : state == .future ? Color.secondary.opacity(0.6) : Color.secondary)
         }
         .frame(width: 32, height: 32)
@@ -252,7 +258,7 @@ struct YearView: View {
     var pick: (Date) -> Void
     @EnvironmentObject private var store: Store
     @Environment(\.colorScheme) private var scheme
-    @State private var year = Calendar.current.component(.year, from: Date())
+    @State private var year = Calendar.current.component(.year, from: Day.date(DayClock.today()) ?? Date())
 
     var body: some View {
         let cal = Calendar.current
@@ -286,11 +292,11 @@ struct YearView: View {
                             Text(r.0.formatted(.dateTime.month(.abbreviated))).font(.body).frame(width: 44, alignment: .leading)
                             GeometryReader { g in
                                 Capsule().fill(Color(.systemFill))
-                                    .overlay(alignment: .leading) { Capsule().fill(Theme.band).frame(width: g.size.width * CGFloat(r.1) / 31) }
+                                    .overlay(alignment: .leading) { Capsule().fill(Theme.history).frame(width: g.size.width * CGFloat(r.1) / 31) }
                             }
                             .frame(height: 8)
-                            Text("\(r.1)").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink(Theme.band, scheme)).frame(width: 24, alignment: .trailing)
-                            Label("\(r.2)", systemImage: "arrow.left.arrow.right").font(.footnote).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                            Text("\(r.1)").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink(Theme.history, scheme)).frame(width: 24, alignment: .trailing)
+                            Label { Text("\(r.2)") } icon: { Image(systemName: "circle").fontWeight(.bold).foregroundStyle(Theme.ink(Theme.band, scheme)) }.font(.footnote).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
                             Label("\(r.3)", systemImage: "hand.raised.fill").font(.footnote).foregroundStyle(Theme.ink(Theme.caught, scheme)).frame(width: 46, alignment: .trailing)
                         }
                         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -303,7 +309,7 @@ struct YearView: View {
             }
         }
         .accessibilityIdentifier("year-view")
-        Text("Bar = free days in the month. Arrows = days started again. Hand = caught in time. Tap a month to open it.")
+        Text("Orange bar = free days in the month. Ring = days started again. Hand = caught in time. Tap a month to open it.")
             .font(.footnote).foregroundStyle(.secondary)
     }
 }
@@ -319,6 +325,12 @@ struct DayDetail: View {
 
     var body: some View { sheetBody.countsAsSheet() }
 
+    /// A finished free day in its week's colour; the day that runs now orange (today); any other day grey.
+    private var freeColour: Color {
+        if let n = Rules.DayIndex(store.data).runDay[day] { return Theme.week(Rules.week(ofRunDay: n)) }
+        return day == DayClock.today() ? Theme.history : Color.gray
+    }
+
     @ViewBuilder private var sheetBody: some View {
         let cs = Rules.complaints(on: day, store.data)
         let caught = Rules.catches(on: day, store.data).count
@@ -328,7 +340,8 @@ struct DayDetail: View {
                 VStack(alignment: .leading, spacing: Theme.gap) {
                     Card {
                         HStack(spacing: 10) {
-                            IconBadge(symbol: cs.isEmpty ? "checkmark.circle.fill" : "arrow.left.arrow.right", colour: Theme.band, size: 36)
+                            IconBadge(symbol: cs.isEmpty ? "checkmark.circle.fill" : Theme.complaintSymbol,
+                                      colour: !cs.isEmpty ? Theme.band : freeColour, size: 36)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(stateText(Rules.state(of: day, store.data))).font(.headline)
                                 Text("Caught in time: \(caught)").font(.footnote).foregroundStyle(Theme.ink(Theme.caught, scheme))
@@ -361,9 +374,14 @@ struct DayDetail: View {
                                     }
                                 }
                             }
-                            Button { editEvening = true } label: { Label(e == nil ? "Fill in" : "Change", systemImage: "pencil") }
-                                .buttonStyle(TintButtonStyle(colour: Theme.evening))
-                                .accessibilityIdentifier("day-evening-edit")
+                            // After 7 pm the next date's day already runs, but its evening check belongs to that date.
+                            if day <= Day.today {
+                                Button { editEvening = true } label: { Label(e == nil ? "Fill in" : "Change", systemImage: "pencil") }
+                                    .buttonStyle(TintButtonStyle(colour: Theme.evening))
+                                    .accessibilityIdentifier("day-evening-edit")
+                            } else {
+                                Text("This day began at 7 pm. Its evening check opens on \(dayTitle(day)).").font(.footnote).foregroundStyle(.secondary)
+                            }
                         }
                         .padding(12)
                     }
