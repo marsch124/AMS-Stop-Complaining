@@ -13,6 +13,11 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.3.1", date: "25 Dec 2026", new: [], changed: [
+            "Today: the two hands under the ring look friendlier. The hand whose wrist has your band is now skin-coloured (it was nearly black), the other hand stays pale grey.",
+            "Today: the blue bar under the hand is gone, and so is the small grey bar under the other hand. The colour of the hand alone says where your band is.",
+            "How it works › Signs in this app: \"Two hands, one skin-coloured\" replaces \"Two hands, a blue bar under one\".",
+        ], fixed: []),
         ChangeEntry(version: "0.3", date: "25 Dec 2026", new: [
             "Today: the ring is now 21 dots, one for each day, in three groups of seven — the three weeks. A finished free day is a full dot, the day that runs now is orange, days still to come are pale. A row under the ring says what the colours mean.",
             "A day now ends at 7 pm (19:00), no longer at midnight. At 7 pm a day without a complaint becomes a free day: its dot fills, Free days goes up by one and History shows it — so you see it at your evening check. Today then says \"Day 3 is done: a free day\" until midnight.",

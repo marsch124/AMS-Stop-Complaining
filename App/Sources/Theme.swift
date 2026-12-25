@@ -22,6 +22,8 @@ enum Theme {
     }
     /// The band: "I complained", the wrist, a started-again day. Blue (lilac AF52DE until 0.2.1). Also week 1.
     static let band = pair("2563EB", "5B8DEF")
+    /// The hand whose wrist has the band, on Today (0.3.1): a light skin colour. Means only that.
+    static let skin = pair("E3AE8A", "E8B896")
     /// The three weeks of the 21 days: the dots of the ring and a free day in History. Week 1 is the band's blue.
     static let week2 = pair("2E9E5B", "3DBB74")
     static let week3 = pair("E5A800", "F2BC1B")

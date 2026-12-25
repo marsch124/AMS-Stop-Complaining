@@ -263,15 +263,15 @@ struct DotRing: View {
 }
 
 /// Which wrist the band is on, as a picture only (his ask, 25 Dec 2026; until then a chip "Band on left wrist"):
-/// your two hands as you see them in front of you, thumbs inward, and the blue band under one of them.
-/// The band slides across when it changes wrist. VoiceOver still reads "Band on left wrist".
+/// your two hands as you see them in front of you, thumbs inward. The hand whose wrist has the band is
+/// skin-coloured, the other one pale grey (0.3.1, his words: not black, no line under the hand, a skin colour).
+/// VoiceOver still reads "Band on left wrist".
 struct WristMark: View {
     let wrist: Wrist
-    @Namespace private var space
 
     var body: some View {
         HStack(spacing: 22) { hand(.left); hand(.right) }
-            .animation(.spring(duration: 0.5, bounce: 0.3), value: wrist)
+            .animation(.easeInOut(duration: 0.35), value: wrist)
             .padding(.top, 2)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Band on \(wrist.title)")
@@ -280,21 +280,11 @@ struct WristMark: View {
     }
 
     private func hand(_ side: Wrist) -> some View {
-        VStack(spacing: 2) {
-            // The symbol's thumb points right: that is your left hand seen from its back. Mirrored it is the right
-            // one, so both thumbs point inward, the way you see your own two hands held up in front of you.
-            Image(systemName: "hand.raised.fingers.spread.fill")
-                .font(.system(size: 34))
-                .scaleEffect(x: side == .right ? -1 : 1, y: 1)
-                .foregroundStyle(side == wrist ? Color.primary.opacity(0.8) : Color.secondary.opacity(0.35))
-            ZStack {
-                Capsule().fill(Color(.systemFill)).frame(width: 22, height: 6)          // a bare wrist
-                if side == wrist {
-                    Capsule().fill(Theme.band).frame(width: 34, height: 10)             // the band
-                        .matchedGeometryEffect(id: "band", in: space)
-                }
-            }
-            .frame(height: 10)
-        }
+        // The symbol's thumb points right: that is your left hand seen from its back. Mirrored it is the right
+        // one, so both thumbs point inward, the way you see your own two hands held up in front of you.
+        Image(systemName: "hand.raised.fingers.spread.fill")
+            .font(.system(size: 38))
+            .scaleEffect(x: side == .right ? -1 : 1, y: 1)
+            .foregroundStyle(side == wrist ? Theme.skin : Color.secondary.opacity(0.3))
     }
 }

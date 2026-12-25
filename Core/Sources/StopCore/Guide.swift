@@ -4,7 +4,7 @@ import Foundation
 // The screens only draw it. The truth is the code: a line describes only what is on a screen in this version.
 
 public enum Guide {
-    public static let appVersion = "0.3"
+    public static let appVersion = "0.3.1"
 
     /// A numbered circle on a picture, given as fractions (0…1) of the picture's width and height.
     public struct Circle: Sendable, Equatable {
@@ -52,7 +52,7 @@ public enum Guide {
     }
 
     public static let signs: [Sign] = [
-        Sign(id: "band", symbol: "hand.raised.fingers.spread.fill", hex: "2563EB", name: "Two hands, a blue bar under one", meaning: "Your two hands as you see them. The blue bar is your band: it shows the wrist it is on now."),
+        Sign(id: "band", symbol: "hand.raised.fingers.spread.fill", hex: "E3AE8A", name: "Two hands, one skin-coloured", meaning: "Your two hands as you see them. The skin-coloured hand is the wrist your band is on now; the grey one is the other wrist."),
         Sign(id: "blue", symbol: "circle.circle.fill", hex: "2563EB", name: "Blue", meaning: "Your band, and the I complained button."),
         Sign(id: "switch", symbol: "exclamationmark.bubble.fill", hex: "2563EB", name: "Blue speech bubble with !", meaning: "A complaint you said out loud."),
         Sign(id: "caught", symbol: "hand.raised.fill", hex: "C2377A", name: "Berry hand", meaning: "Caught it in time. Never resets."),
@@ -78,7 +78,7 @@ public enum Guide {
         part("today", "Today", "sun.max.fill", "2563EB", picture: "guide-today",
              circles: [Circle(1, x: 0.86, y: 0.25), Circle(2, x: 0.82, y: 0.464), Circle(3, x: 0.965, y: 0.54), Circle(4, x: 0.9, y: 0.617), Circle(5, x: 0.9, y: 0.703)], [
             Line("The ring has a dot for each of the 21 days, in three weeks. The big number is the day you are on.", number: 1),
-            Line("The two hands show which wrist your band is on now: the blue bar.", number: 2),
+            Line("The two hands show which wrist your band is on now: the skin-coloured hand.", number: 2),
             Line("Longest run, all free days, and how often you caught it today.", number: 3),
             Line("\"I complained\" switches the band and starts again at day 0.", number: 4),
             Line("\"Caught it in time\" counts a stopped one; the count stays.", number: 5),
