@@ -1,8 +1,8 @@
 import SwiftUI
 import StopCore
 
-/// History: a month of days (purple disc = free, purple ring = started again, green dot = caught it, black or
-/// white disc = today), the year in short,
+/// History: a month of days (purple disc = free, purple ring = started again, green dot = caught it, orange
+/// disc = today), the year in short,
 /// and every photo. A tap on a day shows everything of that day.
 struct HistoryScreen: View {
     @EnvironmentObject private var store: Store
@@ -64,7 +64,7 @@ struct HistoryScreen: View {
                 .tint(Theme.ink(Theme.band, scheme))
                 MonthGrid(month: month, open: { openDay = DayPick(id: $0) })
                 HStack(spacing: 10) {
-                    legend(AnyView(Circle().fill(Color.primary)), "Today")
+                    legend(AnyView(Circle().fill(Theme.history)), "Today")
                     legend(AnyView(Circle().fill(Theme.band)), "Free day")
                     legend(AnyView(Circle().strokeBorder(Theme.band, lineWidth: 2)), "Started again")
                     legend(AnyView(Circle().fill(Theme.caught).frame(width: 6, height: 6)), "Caught it")
@@ -179,7 +179,7 @@ struct HistoryScreen: View {
 struct DayPick: Identifiable { let id: String }
 
 /// The days of one month, Monday first. Free days a purple disc, started-again days a purple ring,
-/// a green dot under a day with a catch. Today has a disc of its own — black by day, white at night — and is never
+/// a green dot under a day with a catch. Today has a disc of its own — History's orange (his pick, 25 Dec 2026; black/white looked sad) — and is never
 /// drawn as a free day (it is not over yet); when today started again, the purple ring sits around that disc.
 struct MonthGrid: View {
     let month: Date
@@ -217,13 +217,13 @@ struct MonthGrid: View {
         ZStack {
             switch mark.disc {
             case .free: Circle().fill(Theme.band)
-            case .today: Circle().fill(Color.primary)
+            case .today: Circle().fill(Theme.history)
             case .none: EmptyView()
             }
             // Around today's disc, with a gap; on any other day the ring is the day's own outline.
             if mark.ring { Circle().strokeBorder(Theme.band, lineWidth: 2).padding(mark.disc == .today ? -4 : 0) }
             Text("\(n)").font(.subheadline.weight(mark.disc != .none || mark.ring ? .semibold : .regular)).monospacedDigit()
-                .foregroundStyle(mark.disc == .free ? Color.white : mark.disc == .today ? Color(.systemBackground)
+                .foregroundStyle(mark.disc != .none ? Color.white
                                  : mark.ring ? Theme.ink(Theme.band, scheme) : state == .future ? Color.secondary.opacity(0.6) : Color.secondary)
         }
         .frame(width: 32, height: 32)

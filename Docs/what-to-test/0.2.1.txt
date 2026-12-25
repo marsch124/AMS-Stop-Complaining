@@ -1,0 +1,8 @@
+0.2.1 (3) — today in History is orange
+
+1. History › Month: today is an orange disc (the colour of the History tab) with a white number. Purple disc = free day, purple ring = started again.
+2. Still to try from 0.2: open the app a few times over the day — it should show Today at once and take your taps at once.
+
+If it ever freezes again: just tell me the time.
+
+Earlier: 0.2 (2) — the freeze at start; today got its own mark. 0.1 (1) — the first version.

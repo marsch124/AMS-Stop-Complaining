@@ -13,6 +13,10 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.2.1", date: "25 Dec 2026", new: [], changed: [
+            "History, Month: today's disc is now orange, the colour of the History tab, with a white number. In 0.2 it was black by day and white at night.",
+            "The \"Today\" sign in the row under the days is orange too.",
+        ], fixed: []),
         ChangeEntry(version: "0.2", date: "25 Dec 2026", new: [
             "History, Month: the row of signs under the days now also shows \"Today\".",
         ], changed: [
