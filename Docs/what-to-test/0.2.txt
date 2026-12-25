@@ -1,0 +1,12 @@
+0.2 (2) — the freeze at start, and today in History
+
+On your iPhone:
+1. Open the app a few times over the day, also first thing in the morning and after the iPhone was off: it should show Today at once, every time, and take your taps at once.
+2. History › Month: today is now a black disc (white at night) with the number inside. Purple disc = free day, purple ring = started again. After "I complained" today, a purple ring sits around today's disc.
+3. The row of signs under the days now starts with "Today".
+4. Tap "I complained" or "Caught it in time", close the app, open it again: it is still there.
+5. Settings: version 0.2 (2); What's new lists everything.
+
+If it ever freezes again: just tell me the time. The app now writes down what it waited for.
+
+Earlier: 0.1 (1) — the first version.

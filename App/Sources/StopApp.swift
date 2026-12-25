@@ -118,12 +118,17 @@ struct RootView: View {
         .onChange(of: router.pending) { _, _ in handlePending() }
         .onChange(of: store.fileState) { _, _ in handlePending() }
         .onChange(of: store.data.settings.started) { _, _ in handlePending() }
-        .onAppear { handlePending(); demoSheet() }
+        .onAppear { handlePending(); demoSheet(); store.firstScreenShown() }
         .onOpenURL { url in if let r = Route(url: url) { router.go(r) } }
         .onChange(of: phase) { _, new in
-            if new == .active { store.load(); Outside.refresh(store) }
-            else { store.flush() }
+            if new == .active { store.cameToFront(); Outside.refresh(store) }
+            else {
+                store.flush()
+                if new == .background { store.wentToBack() }
+            }
         }
+        // The shared folder is known a moment after the start: the photos can be found from then on.
+        .onChange(of: store.place) { _, _ in Outside.refresh(store) }
         // Midnight with the app open: Today, the ring and the evening card move to the new day.
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             store.objectWillChange.send(); Outside.refresh(store)
@@ -191,10 +196,13 @@ struct RootView: View {
         Task { try? await Task.sleep(nanoseconds: 2_000_000_000); withAnimation { if toast == text { toast = nil } } }
     }
 
-    /// Acts on a waiting link once the data is ready (never on a file still being looked for).
+    /// Acts on a waiting link. With the challenge started on this iPhone (its own copy says so) at once — the same
+    /// as a tap on the button inside the app, also while iCloud has not answered yet. Not started here: only
+    /// once the shared file is ready (the start may still arrive from iCloud).
     private func handlePending() {
-        guard store.fileState == .ready, !store.needsUpdate else { return }
+        guard !store.needsUpdate else { return }
         guard store.data.settings.started else {
+            guard store.fileState == .ready else { return }
             // Pressed before the challenge started: nothing to switch yet. On a device that has not read the real
             // file yet, the presses wait (the start may still arrive from iCloud).
             if !router.presses.isEmpty, store.hasReadSharedFile { router.clearPresses(); show("Start first — then the band can switch", .gray) }

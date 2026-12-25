@@ -62,6 +62,35 @@ final class StopUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Band on left wrist"].waitForExistence(timeout: 5))
     }
 
+    /// What is saved is still there after the app is closed and opened again: written to the file and read back,
+    /// both in the background (since 0.2 nothing of this runs on the screen's thread). History marks today.
+    func testSavedDaysAreThereAfterARestart() {
+        let home = UUID().uuidString
+        var app = launch(["-testHome", home])
+        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 10))
+        app.buttons["start-button"].tap()
+        XCTAssertTrue(app.buttons["complained-button"].waitForExistence(timeout: 5))
+        app.buttons["complained-button"].tap()
+        XCTAssertTrue(app.buttons["turn-save"].waitForExistence(timeout: 5))
+        app.buttons["turn-save"].tap()
+        XCTAssertTrue(app.staticTexts["Band on right wrist"].waitForExistence(timeout: 5))
+        app.buttons["caught-button"].tap()
+        sleep(2)            // the save waits 0.4 s, then writes in the background
+        app.terminate()
+        app = launch(["-testHome", home])
+        XCTAssertTrue(app.staticTexts["Band on right wrist"].waitForExistence(timeout: 10), "the complaint was read back from the file")
+        app.tabBars.buttons["History"].tap()
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        let today = app.descendants(matching: .any)["day-" + f.string(from: Date())]
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertTrue(today.label.contains("today, started again"), today.label)
+        XCTAssertTrue(today.label.contains("caught it"), today.label)
+        XCTAssertTrue(app.staticTexts["Started again"].exists, "the row of signs")
+        if let dir = ProcessInfo.processInfo.environment["SHOTS"] {
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("today-started-again.png"))
+        }
+    }
+
     /// Pictures for the guide: `TEST_RUNNER_SHOTS=<folder>` writes <screen>-<day|night>.png.
     func testPictures() throws {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { throw XCTSkip("no SHOTS folder") }

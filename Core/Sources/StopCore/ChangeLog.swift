@@ -13,6 +13,25 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.2", date: "25 Dec 2026", new: [
+            "History, Month: the row of signs under the days now also shows \"Today\".",
+        ], changed: [
+            "History, Month: today is now a disc of its own — black by day, white at night — with the day's number inside. Before, today was a pale purple disc with an extra purple ring, which looked like a free day and a started-again day at once.",
+            "A purple disc now only ever means a finished free day, and a purple ring only ever means a day that started again. When you complained today, the purple ring sits around today's disc.",
+            "The app opens from the copy it keeps on this iPhone, at once. iCloud is read and written in the background from then on; another device's changes appear a moment later by themselves.",
+            "The app listens for changes from iCloud only while it is on screen, as Apple asks.",
+            "The file in iCloud is now stored the way iCloud expects, so iCloud can send and replace it while the iPhone is locked. The copy on this iPhone keeps the stricter lock.",
+        ], fixed: [
+            "The app could freeze when you opened it. At every start it asked iCloud for its folder, read your file four times and wrote it once — all before the screen could move. When iCloud was slow to answer, the app stood still. None of this holds up the screen any more.",
+            "iCloud reports one change in several steps; each step made the app read the file twice. Now they become one read.",
+            "A wait for iCloud now gives up after 20 seconds (reading) or 30 seconds (writing) and is tried again later, instead of waiting without end.",
+            "The Lock Screen button and the Action Button are saved at once, also while iCloud has not answered yet. Before, the press waited for iCloud.",
+            "The file in iCloud is no longer written again at every start when nothing changed.",
+            "Adding a photo no longer waits for iCloud. On the Safety copies page, what each copy holds is read in the background.",
+            "\"Sync now\" says \"Syncing…\" until the file is really written.",
+            "If iCloud does not answer, Today says so after 3 seconds: your changes are saved on this iPhone and sent on later.",
+            "If a start is ever slow again, the app writes down what it waited for (times only, nothing of your days) so the cause can be found.",
+        ]),
         ChangeEntry(version: "0.1", date: "16 Dec 2026", new: [
             "The first version, after the book A Complaint Free World by Will Bowen: 21 days in a row without complaining out loud.",
             "First start: pick the wrist your band starts on, then \"Start today\".",

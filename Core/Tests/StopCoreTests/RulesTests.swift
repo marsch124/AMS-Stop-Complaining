@@ -10,6 +10,15 @@ final class RulesTests: XCTestCase {
                  settings: Settings(startDay: start, startWrist: wrist, modifiedAt: .stamp))
     }
 
+    /// History's marks: today has its own disc and is never drawn as a free day; a ring always means "started again".
+    func testTodayHasItsOwnMark() {
+        XCTAssertEqual(Rules.mark(.today), Rules.DayMark(disc: .today, ring: false))
+        XCTAssertEqual(Rules.mark(.todayRestarted), Rules.DayMark(disc: .today, ring: true))
+        XCTAssertEqual(Rules.mark(.free), Rules.DayMark(disc: .free, ring: false))
+        XCTAssertEqual(Rules.mark(.restarted), Rules.DayMark(disc: .none, ring: true))
+        for s in [Rules.DayState.future, .beforeStart] { XCTAssertEqual(Rules.mark(s), Rules.DayMark(disc: .none, ring: false)) }
+    }
+
     func testTodayNeverCountsUntilItIsOver() {
         let p = Rules.progress(data(start: "2026-12-16"), now: at("2026-12-16", 23), calendar: cal)
         XCTAssertEqual(p.count, 0)

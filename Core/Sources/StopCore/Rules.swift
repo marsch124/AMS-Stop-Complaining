@@ -90,6 +90,24 @@ public enum Rules {
         return complained ? .restarted : .free
     }
 
+    /// How a day is drawn in History. One mark, one meaning: a purple disc is ONLY a finished free day, a purple
+    /// ring is ONLY a day that started again, and today has a disc of its own (today is not over, so it is never
+    /// drawn as a free day).
+    public struct DayMark: Equatable {
+        public enum Disc: Equatable { case none, free, today }
+        public var disc: Disc
+        public var ring: Bool
+    }
+    public static func mark(_ state: DayState) -> DayMark {
+        switch state {
+        case .free: DayMark(disc: .free, ring: false)
+        case .restarted: DayMark(disc: .none, ring: true)
+        case .today: DayMark(disc: .today, ring: false)
+        case .todayRestarted: DayMark(disc: .today, ring: true)
+        case .future, .beforeStart: DayMark(disc: .none, ring: false)
+        }
+    }
+
     public static func complaints(on day: String, _ data: StopData, calendar: Calendar = .current) -> [Complaint] {
         data.liveComplaints.filter { Day.text($0.at, calendar: calendar) == day }
     }

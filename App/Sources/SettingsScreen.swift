@@ -81,7 +81,7 @@ struct SettingsScreen: View {
                 }
 
                 Section {
-                    row("icloud.fill", Theme.settings, "iCloud", store.inCloud ? store.cloudState : "Off — saved on this iPhone only")
+                    row("icloud.fill", Theme.settings, "iCloud", store.cloudLine)
                     if let last = store.lastSynced { row("arrow.triangle.2.circlepath", Theme.settings, "Last read", last.formatted(date: .omitted, time: .shortened)) }
                     Button { store.syncNow() } label: { label("arrow.triangle.2.circlepath", Theme.settings, store.syncing ? "Syncing…" : "Sync now") }
                         .disabled(store.syncing)
@@ -184,6 +184,11 @@ struct SafetyCopiesView: View {
     @EnvironmentObject private var store: Store
     @State private var restoreURL: URL?
     @State private var note = ""
+    /// What each copy holds, read in the background (a copy may still have to come from iCloud). Missing = not read yet.
+    @State private var holds: [URL: CopyInfo] = [:]
+    enum CopyInfo { case holds(String), inCloud, unreadable }
+    /// Raised to read the rows again (a copy asked of iCloud may have arrived).
+    @State private var again = 0
 
     var body: some View {
         List {
@@ -198,10 +203,11 @@ struct SafetyCopiesView: View {
                     Button { restoreURL = url } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(url.deletingPathExtension().lastPathComponent).foregroundStyle(.primary)
-                            if let d = store.peek(url) {
-                                Text("\(d.liveComplaints.count) complaints · \(d.liveCatches.count) caught · \(d.liveEvenings.count) evenings").font(.footnote).foregroundStyle(.secondary)
-                            } else {
-                                Text("Cannot be read").font(.footnote).foregroundStyle(Theme.warn)
+                            switch holds[url] {
+                            case .some(.holds(let line)): Text(line).font(.footnote).foregroundStyle(.secondary)
+                            case .some(.inCloud): Text("Still coming from iCloud").font(.footnote).foregroundStyle(.secondary)
+                            case .some(.unreadable): Text("Cannot be read").font(.footnote).foregroundStyle(Theme.warn)
+                            case .none: Text("Reading …").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -211,8 +217,30 @@ struct SafetyCopiesView: View {
         }
         .navigationTitle("Safety copies")
         .onAppear { store.refreshCopies() }
+        .task(id: "\(store.safetyCopies.count) \(store.safetyCopies.first?.lastPathComponent ?? "") \(again)") {
+            // One copy after the other, each shown as soon as it is read; one still in iCloud is asked for, not waited for.
+            for u in store.safetyCopies {
+                let info = await Task.detached(priority: .userInitiated) { () -> CopyInfo in
+                    guard Copies.isOnDevice(u) else { try? FileManager.default.startDownloadingUbiquitousItem(at: u); return .inCloud }
+                    guard let raw = try? Data(contentsOf: u), let d = try? JSONDecoder.app.decode(StopData.self, from: raw) else { return .unreadable }
+                    return .holds("\(d.liveComplaints.count) complaints · \(d.liveCatches.count) caught · \(d.liveEvenings.count) evenings")
+                }.value
+                if Task.isCancelled { return }
+                holds[u] = info
+            }
+        }
         .confirmationDialog("Put everything back as it was in this copy?", isPresented: Binding(get: { restoreURL != nil }, set: { if !$0 { restoreURL = nil } }), titleVisibility: .visible) {
-            Button("Put back") { if let u = restoreURL { note = store.restore(from: u) ? "Put back. A copy of before was kept." : "It could not be put back." } }
+            Button("Put back") {
+                guard let u = restoreURL else { return }
+                if !Copies.isOnDevice(u) {
+                    // Asked of iCloud again, and the rows are read again in a moment.
+                    try? FileManager.default.startDownloadingUbiquitousItem(at: u)
+                    holds[u] = .inCloud; note = "This copy is still coming from iCloud. Try again in a moment."
+                    Task { try? await Task.sleep(nanoseconds: 3_000_000_000); again += 1 }
+                    return
+                }
+                note = store.restore(from: u) ? "Put back. A copy of before was kept." : "It could not be put back."
+            }
         } message: { Text("A copy of how it is now is kept first, so this can be undone.") }
     }
 }

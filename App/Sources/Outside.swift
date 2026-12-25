@@ -26,16 +26,23 @@ enum Outside {
 
     static let walkContainer = "iCloud.com.schabbauer.AMSWalkThrough"
     private static var lastWidget: WidgetSnapshot?
+    private static let keychainQueue = DispatchQueue(label: "com.schabbauer.AMSStopComplaining.widget", qos: .utility)
     private static var lastGlance: (figure: String, line: String, done: Bool, day: String)?
 
     static func refresh(_ store: Store) {
         PhotoFiles.folder = store.photosURL
         guard !store.isTestRun else { return }
         let p = Rules.progress(store.data)
-        // 1. Lock Screen: only when something changed.
+        // 1. Lock Screen: only when something changed. Stored in the keychain off the screen's thread, in order.
         let snap = WidgetSnapshot(data: store.data, progress: p)
         if snap != lastWidget {
-            if SnapshotKeychain.write(snap) { lastWidget = snap; WidgetCenter.shared.reloadAllTimelines() }
+            lastWidget = snap
+            keychainQueue.async {
+                let ok = SnapshotKeychain.write(snap)
+                Task { @MainActor in
+                    if ok { WidgetCenter.shared.reloadAllTimelines() } else if lastWidget == snap { lastWidget = nil }   // tried again at the next change
+                }
+            }
         }
         // 2. Walk Through's figure, written into Walk Through's own iCloud folder (once per change, and daily).
         if store.fileState == .ready, store.hasReadSharedFile, p.started {

@@ -21,12 +21,9 @@ enum PhotoFiles {
         guard let jpeg = smaller(image, longest: 2048).jpegData(compressionQuality: 0.82) else { return .failure(.notAPicture) }
         let name = "p_" + UUID().uuidString.prefix(12).lowercased() + ".jpg"
         let url = folder.appendingPathComponent(name)
-        var err: NSError?
-        var failed: Error?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
-            do { try jpeg.write(to: u, options: .atomic) } catch { failed = error }
-        }
-        if let e = failed ?? err { return .failure(.write(e.localizedDescription)) }
+        // A new file under a name of its own: written plainly. (0.1 asked iCloud's coordinator first, on the
+        // screen's thread — one more place the app could stand still.)
+        do { try jpeg.write(to: url, options: .atomic) } catch { return .failure(.write(error.localizedDescription)) }
         ThumbCache.shared.removeAll()
         return .success(name)
     }
@@ -99,6 +96,7 @@ struct PhotoThumb: View {
     @State private var image: UIImage?
     @State private var missing = false
     @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject private var store: Store
 
     var body: some View {
         ZStack {
@@ -113,13 +111,14 @@ struct PhotoThumb: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous))
         .accessibilityLabel(image == nil ? (missing ? "Photo not found" : "Photo, still coming from iCloud") : "Photo")
-        .task(id: file) { await fetch() }
+        // The photo folder is known a moment after the start: fetch again then.
+        .task(id: file + "|" + (store.photosURL?.path ?? "")) { await fetch() }
     }
 
     private func fetch() async {
         let key = "\(file)@\(Int(size))"
         if let c = ThumbCache.shared.get(key) { image = c; return }
-        guard let url = await PhotoFiles.url(file) else { return }
+        guard let url = store.photosURL?.appendingPathComponent(file) else { return }
         let px = size * 3
         for _ in 0..<30 {
             if let img = await Task.detached(priority: .userInitiated, operation: { PhotoFiles.load(url, longest: px) }).value {
@@ -137,6 +136,7 @@ struct PhotoViewer: View {
     let item: Rules.PhotoItem
     @State private var image: UIImage?
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: Store
 
     var body: some View { sheetBody.countsAsSheet() }
 
@@ -156,8 +156,8 @@ struct PhotoViewer: View {
             .navigationTitle(dayTitle(item.day))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("photo-done") } }
-            .task {
-                guard let url = PhotoFiles.url(item.file) else { return }
+            .task(id: store.photosURL) {
+                guard let url = store.photosURL?.appendingPathComponent(item.file) else { return }
                 for _ in 0..<30 {
                     if let img = await Task.detached(operation: { PhotoFiles.load(url, longest: 2400) }).value { image = img; return }
                     try? await Task.sleep(nanoseconds: 2_000_000_000)

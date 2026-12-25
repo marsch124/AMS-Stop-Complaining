@@ -1,7 +1,8 @@
 import SwiftUI
 import StopCore
 
-/// History: a month of days (filled = free, ring = started again, green dot = caught it), the year in short,
+/// History: a month of days (purple disc = free, purple ring = started again, green dot = caught it, black or
+/// white disc = today), the year in short,
 /// and every photo. A tap on a day shows everything of that day.
 struct HistoryScreen: View {
     @EnvironmentObject private var store: Store
@@ -62,12 +63,14 @@ struct HistoryScreen: View {
                 }
                 .tint(Theme.ink(Theme.band, scheme))
                 MonthGrid(month: month, open: { openDay = DayPick(id: $0) })
-                HStack(spacing: 14) {
+                HStack(spacing: 10) {
+                    legend(AnyView(Circle().fill(Color.primary)), "Today")
                     legend(AnyView(Circle().fill(Theme.band)), "Free day")
                     legend(AnyView(Circle().strokeBorder(Theme.band, lineWidth: 2)), "Started again")
                     legend(AnyView(Circle().fill(Theme.caught).frame(width: 6, height: 6)), "Caught it")
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                .accessibilityIdentifier("month-legend")
                 Text("Tap a day to see it.").font(.caption).foregroundStyle(.secondary)
             }
             .padding(10)
@@ -175,8 +178,9 @@ struct HistoryScreen: View {
 
 struct DayPick: Identifiable { let id: String }
 
-/// The days of one month, Monday first. Free days filled purple, started-again days a purple ring,
-/// a green dot under a day with a catch, today with an extra ring.
+/// The days of one month, Monday first. Free days a purple disc, started-again days a purple ring,
+/// a green dot under a day with a catch. Today has a disc of its own — black by day, white at night — and is never
+/// drawn as a free day (it is not over yet); when today started again, the purple ring sits around that disc.
 struct MonthGrid: View {
     let month: Date
     var open: (String) -> Void
@@ -209,19 +213,23 @@ struct MonthGrid: View {
     }
 
     @ViewBuilder private func dayCell(_ n: Int, state: Rules.DayState, caught: Bool) -> some View {
-        let filled = state == .free || state == .today
-        let ring = state == .restarted || state == .todayRestarted
-        let today = state == .today || state == .todayRestarted
+        let mark = Rules.mark(state)
         ZStack {
-            if filled { Circle().fill(state == .today ? Theme.band.opacity(0.55) : Theme.band) }
-            if ring { Circle().strokeBorder(Theme.band, lineWidth: 2) }
-            if today { Circle().strokeBorder(Theme.band, lineWidth: 2).padding(-4) }
-            Text("\(n)").font(.subheadline.weight(filled || ring ? .semibold : .regular)).monospacedDigit()
-                .foregroundStyle(filled ? Color.white : ring ? Theme.ink(Theme.band, scheme) : state == .future ? Color.secondary.opacity(0.6) : Color.secondary)
+            switch mark.disc {
+            case .free: Circle().fill(Theme.band)
+            case .today: Circle().fill(Color.primary)
+            case .none: EmptyView()
+            }
+            // Around today's disc, with a gap; on any other day the ring is the day's own outline.
+            if mark.ring { Circle().strokeBorder(Theme.band, lineWidth: 2).padding(mark.disc == .today ? -4 : 0) }
+            Text("\(n)").font(.subheadline.weight(mark.disc != .none || mark.ring ? .semibold : .regular)).monospacedDigit()
+                .foregroundStyle(mark.disc == .free ? Color.white : mark.disc == .today ? Color(.systemBackground)
+                                 : mark.ring ? Theme.ink(Theme.band, scheme) : state == .future ? Color.secondary.opacity(0.6) : Color.secondary)
         }
         .frame(width: 32, height: 32)
         .overlay(alignment: .bottom) {
-            if caught { Circle().fill(Theme.caught).frame(width: 6, height: 6).offset(y: 6) }
+            // Under today's outer ring when there is one, so the two marks never touch.
+            if caught { Circle().fill(Theme.caught).frame(width: 6, height: 6).offset(y: mark.ring && mark.disc == .today ? 11 : 6) }
         }
         .frame(height: 38)
         .accessibilityLabel("\(n), " + label(state) + (caught ? ", caught it" : ""))
