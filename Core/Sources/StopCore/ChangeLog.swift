@@ -13,6 +13,11 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.3.3", date: "26 Dec 2026", new: [], changed: [], fixed: [
+            "The first evening reminder. Before: after you allowed notifications, it was only planned at the next start of the app. Now: it is planned at once.",
+            "A tap on the reminder while a page is open. Before: only a short notice, often hidden behind that page. Now: the evening check opens by itself when you close the page.",
+            "A reminder tapped after midnight. Before: it opened the check of the new date. Now: it opens the check of the evening it came on.",
+        ]),
         ChangeEntry(version: "0.3.2", date: "26 Dec 2026", new: [], changed: [], fixed: [
             "The app no longer crashes when you tap the evening reminder. Before, a tap on it could close the app while it was opening. Now the tap opens the evening check, as it should.",
             "The app no longer stands still at the start while it plans the evening reminder. Before, the screen waited until iOS had answered; now this happens in the background.",

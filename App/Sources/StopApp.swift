@@ -35,6 +35,8 @@ private struct TestLook: ViewModifier {
 final class Router: ObservableObject {
     static let shared = Router()
     @Published var pending: Route?
+    /// The date the tapped reminder came on (nil: today). A reminder tapped after midnight still asks about its own evening.
+    var eveningDay: String?
     /// "I complained" / "Caught it in time" presses not saved yet, each with its moment. Kept on this iPhone
     /// (UserDefaults), so a press is never lost while the data is not ready or the app is stopped.
     @Published private(set) var presses: [Press] = Router.loadPresses()
@@ -82,7 +84,10 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var tab = RootView.firstTab
     @State private var turnAround: Complaint?
-    @State private var evening = false
+    /// The day whose evening check is open (the day travels with the sheet, so it can never show another one).
+    private struct EveningFor: Identifiable { let day: String; var id: String { day } }
+    @State private var evening: EveningFor?
+    @State private var eveningWaits = false
     @State private var toast: String?
     @State private var toastColour = Theme.caught
 
@@ -112,7 +117,7 @@ struct RootView: View {
             }
         }
         .sheet(item: $turnAround) { c in TurnAroundSheet(complaint: c) }
-        .sheet(isPresented: $evening) { EveningSheet(day: Day.today) }
+        .sheet(item: $evening) { e in EveningSheet(day: e.day) }
         .onChange(of: router.pending) { _, _ in handlePending() }
         .onChange(of: store.fileState) { _, _ in handlePending() }
         .onChange(of: store.data.settings.started) { _, _ in handlePending() }
@@ -151,7 +156,7 @@ struct RootView: View {
     private var tabs: some View {
         TabView(selection: $tab) {
             Tab("Today", systemImage: "sun.max.fill", value: "today") {
-                TodayScreen(complained: complained, caught: caught, openEvening: { evening = true })
+                TodayScreen(complained: complained, caught: caught, openEvening: { evening = EveningFor(day: Day.today) })
             }
             Tab("History", systemImage: "calendar", value: "history") { HistoryScreen() }
             Tab("What counts", systemImage: "quote.bubble.fill", value: "counts") {
@@ -227,13 +232,36 @@ struct RootView: View {
         router.pending = nil
         // An open page is never pulled away from under the person.
         if OpenSheets.any {
-            if r == .evening { show("Close this page to open the evening check", .gray) }
+            if evening != nil { router.eveningDay = nil; return }   // the evening check itself is open
+            if r == .evening { show("Close this page to open the evening check", .gray); openEveningLater() }
             return
         }
         switch r {
         case .today, .complained, .caught: tab = "today"
         case .history: tab = "history"
-        case .evening: tab = "today"; evening = true
+        case .evening: openEvening()
+        }
+    }
+
+    private func openEvening() {
+        let day = router.eveningDay ?? Day.today
+        router.eveningDay = nil
+        tab = "today"; evening = EveningFor(day: day)
+    }
+
+    /// The reminder was tapped while a page was open (its notice can be hidden behind that page): the evening check
+    /// opens by itself as soon as the page is closed. After 5 minutes it is let go.
+    private func openEveningLater() {
+        guard !eveningWaits else { return }
+        eveningWaits = true
+        Task {
+            defer { eveningWaits = false }
+            for _ in 0..<600 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if evening != nil { break }   // opened by hand meanwhile
+                if !OpenSheets.any { openEvening(); return }
+            }
+            router.eveningDay = nil
         }
     }
 
@@ -241,7 +269,7 @@ struct RootView: View {
     private func demoSheet() {
         let a = ProcessInfo.processInfo.arguments
         guard Store.isDemo, let i = a.firstIndex(of: "-sheet"), i + 1 < a.count else { return }
-        if a[i + 1] == "evening" { evening = true }
+        if a[i + 1] == "evening" { evening = EveningFor(day: Day.today) }
         if a[i + 1] == "counts" { tab = "counts" }
         if a[i + 1] == "turn" {
             var c = Complaint(kind: Kind.complaint.rawValue, better: "finish the report tonight, so tomorrow is free.")

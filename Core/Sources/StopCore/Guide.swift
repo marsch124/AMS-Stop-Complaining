@@ -4,7 +4,7 @@ import Foundation
 // The screens only draw it. The truth is the code: a line describes only what is on a screen in this version.
 
 public enum Guide {
-    public static let appVersion = "0.3.2"
+    public static let appVersion = "0.3.3"
 
     /// A numbered circle on a picture, given as fractions (0…1) of the picture's width and height.
     public struct Circle: Sendable, Equatable {

@@ -104,3 +104,8 @@ A complaint's sign is `exclamationmark.bubble.fill` (`Theme.complaintSymbol`; tw
 - Two devices changing the same evening or complaint: the newer change wins whole. Time-zone travel: days follow the zone the iPhone is in now.
 - Walk Through's Board needs its own release to show the `complaints` tile; Tracking's habit needs Tracking's release.
 - The Action Button / Lock Screen buttons open the app (they do not log silently in the background).
+
+## 0.3.3 (build 7, 26 Dec 2026) — the evening reminder
+- iOS refuses a reminder before notifications are allowed: it is planned again right after Allow, and tried again at each refresh while not allowed.
+- Tapped with a page open: the evening check waits until no page is open (looked at twice a second, 5 minutes at most), then opens.
+- `Day.ofReminder`: a reminder that came yesterday opens yesterday's check; an older one opens today's.

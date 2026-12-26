@@ -46,4 +46,12 @@ final class WhatCountsTests: XCTestCase {
         let back = try JSONDecoder.app.decode(StopData.self, from: JSONEncoder.app.encode(b))
         XCTAssertEqual(back.liveOwnRules.first?.counts, true)
     }
+
+    func testReminderTappedAfterMidnightKeepsItsEvening() {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Stockholm")!
+        func at(_ day: Int, _ hour: Int) -> Date { c.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))! }
+        XCTAssertEqual(Day.ofReminder(delivered: at(26, 21), now: at(26, 22), calendar: c), "2026-12-26")
+        XCTAssertEqual(Day.ofReminder(delivered: at(26, 21), now: at(27, 1), calendar: c), "2026-12-26")
+        XCTAssertEqual(Day.ofReminder(delivered: at(23, 21), now: at(27, 1), calendar: c), "2026-12-27")
+    }
 }

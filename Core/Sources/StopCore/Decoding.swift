@@ -144,6 +144,11 @@ public enum Day {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
     public static var today: String { text(Date()) }
+    /// The evening a tapped reminder asks about: the date it came on when that is today or yesterday, else today.
+    public static func ofReminder(delivered: Date, now: Date, calendar: Calendar = .current) -> String {
+        let came = text(delivered, calendar: calendar), today = text(now, calendar: calendar)
+        return came == adding(today, days: -1, calendar: calendar) ? came : today
+    }
     /// The start of that day; nil when the text is not "yyyy-MM-dd" or not a real day.
     public static func date(_ text: String, calendar: Calendar = .current) -> Date? {
         let parts = text.trimmingCharacters(in: .whitespaces).split(separator: "-", omittingEmptySubsequences: false)

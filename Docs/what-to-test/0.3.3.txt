@@ -1,0 +1,4 @@
+0.3.3 — the evening reminder
+
+1. Open any page (for example What counts), let the reminder come and tap it: close the page and the evening check opens by itself.
+2. Tap a reminder after midnight: the check of the evening it came on opens.

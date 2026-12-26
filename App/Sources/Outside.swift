@@ -94,16 +94,20 @@ enum Reminders {
     nonisolated static let id = "evening-check"
     private static let queue = DispatchQueue(label: "com.schabbauer.AMSStopComplaining.reminder", qos: .utility)
     private static var planned: String?
+    private static var newest: Settings?
 
     static func ask() {
         Task {
             let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
             OutsideState.shared.remindersDenied = !granted
+            // iOS takes no reminder before it is allowed: plan it now, not at the next start.
+            if granted, let newest { planned = nil; plan(newest) }
         }
     }
 
     static func plan(_ s: Settings) {
         let key = "\(s.started)-\(s.eveningOn)-\(s.eveningHour):\(s.eveningMinute)"
+        newest = s
         guard key != planned else { return }
         planned = key
         let on = s.started && s.eveningOn, hour = s.eveningHour, minute = s.eveningMinute
@@ -114,8 +118,12 @@ enum Reminders {
             let center = UNUserNotificationCenter.current()
             guard on else { center.removePendingNotificationRequests(withIdentifiers: [id]); return }
             center.getNotificationSettings { settings in
-                let denied = settings.authorizationStatus == .denied
-                Task { @MainActor in OutsideState.shared.remindersDenied = denied }
+                let status = settings.authorizationStatus
+                Task { @MainActor in
+                    OutsideState.shared.remindersDenied = status == .denied
+                    // Not allowed (yet): iOS did not take it, so the next look tries again.
+                    if status == .denied || status == .notDetermined, planned == key { planned = nil }
+                }
             }
             let c = UNMutableNotificationContent()
             c.title = "Evening check"
@@ -137,7 +145,9 @@ final class ReminderTaps: NSObject, UNUserNotificationCenterDelegate, @unchecked
     static let shared = ReminderTaps()
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
+        let day = Day.ofReminder(delivered: response.notification.date, now: Date())
         DispatchQueue.main.async {
+            Router.shared.eveningDay = day
             Router.shared.go(.evening)
             completionHandler()
         }
