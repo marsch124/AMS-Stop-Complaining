@@ -91,7 +91,8 @@ enum Outside {
 /// The evening reminder: one a day at the chosen time. A tap opens the evening check.
 @MainActor
 enum Reminders {
-    static let id = "evening-check"
+    nonisolated static let id = "evening-check"
+    private static let queue = DispatchQueue(label: "com.schabbauer.AMSStopComplaining.reminder", qos: .utility)
     private static var planned: String?
 
     static func ask() {
@@ -105,31 +106,45 @@ enum Reminders {
         let key = "\(s.started)-\(s.eveningOn)-\(s.eveningHour):\(s.eveningMinute)"
         guard key != planned else { return }
         planned = key
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [id])
-        guard s.started, s.eveningOn else { return }
-        Task {
-            let settings = await center.notificationSettings()
-            OutsideState.shared.remindersDenied = settings.authorizationStatus == .denied
+        let on = s.started && s.eveningOn, hour = s.eveningHour, minute = s.eveningMinute
+        // 🚨 Never on the screen's thread: removing a planned reminder WAITS for iOS's notification service, and
+        // the app stood still at the start for as long as that service was slow (seen 26 Dec 2026).
+        // One at a time, in order, so the newest setting always holds.
+        queue.async {
+            let center = UNUserNotificationCenter.current()
+            guard on else { center.removePendingNotificationRequests(withIdentifiers: [id]); return }
+            center.getNotificationSettings { settings in
+                let denied = settings.authorizationStatus == .denied
+                Task { @MainActor in OutsideState.shared.remindersDenied = denied }
+            }
             let c = UNMutableNotificationContent()
             c.title = "Evening check"
             c.body = "What went well today?"
             c.sound = .default
             c.userInfo = ["link": Route.evening.url.absoluteString]
-            let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: s.eveningHour, minute: s.eveningMinute), repeats: true)
-            try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
+            let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: hour, minute: minute), repeats: true)
+            // The same id: iOS replaces the reminder planned before.
+            center.add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
         }
     }
 }
 
 /// A tap on the reminder opens the evening check.
+/// 🚨 Keep the forms WITH a completion handler. The `async` forms call iOS's completion block from a background
+/// thread, and UIKit stops the app for that ("Crash at startup", 0.1 and 0.3.1, iOS 27: a tap on the reminder
+/// crashed the app while it was opening). Here the answer is always given on the screen's thread.
 final class ReminderTaps: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = ReminderTaps()
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await MainActor.run { Router.shared.go(.evening) }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            Router.shared.go(.evening)
+            completionHandler()
+        }
     }
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async { completionHandler([.banner, .sound]) }
     }
 }
 

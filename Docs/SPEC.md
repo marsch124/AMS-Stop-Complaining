@@ -1,6 +1,6 @@
 # AMS Stop Complaining — specification
 
-Version 0.3.1 (5), 25 Dec 2026 (first: 0.1, 16 Dec 2026). iPhone only, iOS 26. After Will Bowen, *A Complaint Free World*, and the Tim Ferriss
+Version 0.3.2 (6), 26 Dec 2026 (first: 0.1, 16 Dec 2026). iPhone only, iOS 26. After Will Bowen, *A Complaint Free World*, and the Tim Ferriss
 clip with Jason Fried (the band that switches wrists and resets the clock; "I have to" → "I get to").
 
 ## 1. The rules (Core/Sources/StopCore/Rules.swift)
@@ -77,7 +77,7 @@ clip with Jason Fried (the band that switches wrists and resets the clock; "I ha
 - **Walk Through**: writes `Documents/Glance/complaints.json` into `iCloud.com.schabbauer.AMSWalkThrough` (tile "complaints", figure "7 of 21" = count by date, line "Day 8 · longest run N days" or "Started again · …", bar, doneToday = evening filled, updated, and since 0.3 `day` = the calendar date). Needs that container assigned to this app at Apple and Walk Through's tile `complaints` (Walk Through's next release). Status shown in Settings.
 - **PARAGON**: `amspara://capture?text=Stop Complaining — day N of 21: <line>&target=today&note=1` (works with PARAGON as it is).
 - **Tracking** (2.7+) reads the same file and ticks the N days before `day` (N = the number the figure starts with; a `day` later than its own clock is refused). So the figure must stay the count by date: with the plain count after 19:00, Tracking would tick one day too far back (a day that started again). Known limit: a free day followed by a complaint between 19:00 and midnight is never ticked in Tracking (the figure is 0 from midnight on).
-- **Evening reminder**: one repeating notification at the set time; tap → evening check.
+- **Evening reminder**: one repeating notification at the set time; tap → evening check. iOS is told "handled" on the screen's thread (0.3.2; the `async` form of the delegate answered from a background thread and iOS stopped the app: the crashes of 24 and 26 Dec 2026). Planning and removing the reminder runs on its own background queue, never on the screen's thread (0.3.2; it waits for iOS's notification service).
 
 ## 6. Colours and signs
 Since 0.3 (his pick "2c" from a mock-up, 25 Dec 2026; lilac AF52DE is gone and no longer the app's colour): Blue 2563EB/5B8DEF (day/night) = band, wrist chip, I complained, a complaint's speech bubble, started again (ring), week 1. Green 2E9E5B/3DBB74 = week 2 only. Gold E5A800/F2BC1B = week 3 (numbers on a gold disc are dark; gold words on the page are 9A6F00 by day). A free day (History disc, ring dot) has the colour of the week of its run. Orange D9821F = today (ring dot, History disc), History's tab and headings, the Free days figure. Berry C2377A/E05A99 = caught it (was green). Indigo = evening. Brown A2845E = What counts (tab, headings) and most often. Red = alarms only. App icon: white band on blue (3D7BF2 → 1E54D6).

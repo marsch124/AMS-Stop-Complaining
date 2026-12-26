@@ -13,6 +13,10 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.3.2", date: "26 Dec 2026", new: [], changed: [], fixed: [
+            "The app no longer crashes when you tap the evening reminder. Before, a tap on it could close the app while it was opening. Now the tap opens the evening check, as it should.",
+            "The app no longer stands still at the start while it plans the evening reminder. Before, the screen waited until iOS had answered; now this happens in the background.",
+        ]),
         ChangeEntry(version: "0.3.1", date: "25 Dec 2026", new: [], changed: [
             "Today: the two hands under the ring look friendlier. The hand whose wrist has your band is now skin-coloured (it was nearly black), the other hand stays pale grey.",
             "Today: the blue bar under the hand is gone, and so is the small grey bar under the other hand. The colour of the hand alone says where your band is.",
